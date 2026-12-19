@@ -10,9 +10,13 @@ REQUIRED_SECTIONS = ("## In scope", "## Out of scope", "## Verification gate")
 
 # Verbs that make a task an outward write action. Any relay task matching these needs a
 # human approval even when the charter itself does not require one.
+# Matched as word prefixes, so "sends", "emailing", "DMs", "posting", "uploads" all count.
+# False positives only cost a human click; false negatives would skip approval.
 WRITE_VERBS = re.compile(
-    r"\b(publish|deploy|send|e-?mail|post|tweet|dm|message|push|upload|delete|remove|drop|"
-    r"commit|merge|pay|purchase|invite|schedule|submit)\b", re.I)
+    r"\b(publish|deploy|send|sent|e-?mail|post|tweet|dm|message|messaging|push|upload|delete|"
+    r"commit|merge|pay|purchas|buy|invite|schedul|submit|reach(?:ing)? out|contact|outreach|"
+    r"follow up|reply|replies|respond|share|transfer|wire|launch|go live|"
+    r"notify|ping|slack|comment|subscribe|enrol|enroll|sign up|register)\w*", re.I)
 
 
 class CharterError(ValueError):

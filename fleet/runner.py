@@ -70,8 +70,42 @@ def _exec(cmd, cwd, out_path, err_path, timeout_s, env=None):
     return code, timed_out, int((time.monotonic() - t0) * 1000)
 
 
+def sandbox_profile(run_dir, config_dir=None):
+    """macOS Seatbelt profile: the CLI may write only to its run folder, its own state and temp.
+
+    It cannot write ~/fleet/state.db (so it cannot release a parked task), the repo's gates, other
+    runs, or Claude settings, hooks, skills and agents (so it cannot grant itself more power).
+    It also cannot read other runs or the state database.
+    """
+    home = os.path.expanduser("~")
+    q = lambda p: '"' + os.path.realpath(p).replace("\\", "\\\\").replace('"', '\\"') + '"'  # noqa: E731
+    claude_dir = config_dir or os.path.join(home, ".claude")
+    writable = [run_dir, claude_dir, os.path.join(home, ".cache"), os.path.join(home, "Library", "Caches"),
+                os.path.join(home, ".local", "share", "claude"), os.path.join(home, ".local", "state", "claude"),
+                "/private/tmp", "/private/var/folders", "/dev"]
+    locked = [os.path.join(claude_dir, x) for x in ("settings.json", "settings.local.json", "skills",
+                                                     "agents", "commands", "hooks", "CLAUDE.md", "plugins")]
+    rules = ["(version 1)", "(allow default)", "(deny file-write*)",
+             "(allow file-write* " + " ".join(f"(subpath {q(w)})" for w in writable) +
+             f' (regex #"^{re.escape(os.path.join(home, ".claude.json"))}"))',
+             "(deny file-write* " + " ".join(f"(subpath {q(x)})" for x in locked) + ")",
+             f"(deny file-read* file-write* (subpath {q(config.fleet_home())}))",
+             f"(deny file-write* (subpath {q(config.PROJECT_ROOT)}))",
+             # stat() on ancestors stays allowed: Claude Code checks every parent of a path before a
+             # write and refuses the write ("sensitive file") when it cannot.
+             f"(allow file-read-metadata (subpath {q(config.fleet_home())}))",
+             f"(allow file-read* file-write* (subpath {q(run_dir)}))"]
+    return "\n".join(rules)
+
+
+def _sandboxed(cmd, run_dir, config_dir=None):
+    if os.environ.get("FLEET_SANDBOX", "1") == "0" or not shutil.which("sandbox-exec"):
+        return cmd
+    return ["sandbox-exec", "-p", sandbox_profile(run_dir, config_dir)] + cmd
+
+
 def _claude_cmd(step, charter, prompt, run_dir, forced):
-    cmd = [step.binary, "-p", prompt, "--output-format", "json",
+    cmd = [step.binary, "-p", prompt, "--output-format", "json", "--strict-mcp-config",
            "--max-turns", str(charter.max_turns),
            "--append-system-prompt", charter.system_prompt(run_dir),
            "--allowedTools", ",".join(charter.allowed_tools)]
@@ -83,12 +117,15 @@ def _claude_cmd(step, charter, prompt, run_dir, forced):
     env = dict(os.environ)
     if step.account == "secondary":
         env["CLAUDE_CONFIG_DIR"] = step.config_dir
-    return cmd, env
+    return _sandboxed(cmd, run_dir, step.config_dir or None), env
 
 
 def _parse_claude(out_path, err_path, code, timed_out):
     """Classify a claude -p run from its real JSON result and stderr."""
     if timed_out:
+        # A CLI that stalls while it waits out a rate limit should hop to the next CLI.
+        if RETRYABLE_TEXT.search(_tail(err_path, 8000)):
+            return Outcome.RETRYABLE, "timeout while rate limited / unavailable (stderr)", {}
         return Outcome.FATAL, "timeout: wall clock limit hit", {}
     raw = _tail(out_path, 200_000).strip()
     result = None
@@ -118,7 +155,9 @@ def _parse_claude(out_path, err_path, code, timed_out):
     status = result.get("api_error_status")
     if code == 0 and not result.get("is_error") and result.get("subtype") == "success":
         return Outcome.SUCCESS, "ok", info
-    text = f"{info['result']} {stderr}"
+    # Match availability text only where the CLI itself speaks (stderr, or an API-error result),
+    # never in the agent's own answer: a task that mentions "quota" is not a rate limit.
+    text = stderr + (f" {info['result']}" if result.get("terminal_reason") == "api_error" or status else "")
     reason = (f"exit={code} subtype={result.get('subtype')} api_error_status={status} "
               f"terminal_reason={result.get('terminal_reason')}: {info['result'][:200]}")
     if (status in RETRYABLE_STATUS) or RETRYABLE_TEXT.search(text):
@@ -129,8 +168,10 @@ def _parse_claude(out_path, err_path, code, timed_out):
 def _codex_cmd(step, charter, prompt, run_dir, last_msg_path):
     # Non-interactive: approvals can never be answered, so commands run inside the
     # workspace-write sandbox (the run folder) and anything needing more access fails.
-    cmd = [step.binary, "exec", "--json", "--skip-git-repo-check", "--ephemeral",
-           "-s", "workspace-write", "-c", 'approval_policy="never"', "-C", run_dir, "-o", last_msg_path]
+    # --ignore-user-config: no MCP servers (the user's config wires a CRM) and no pinned model.
+    cmd = [step.binary, "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+           "-s", "workspace-write", "-c", 'approval_policy="never"',
+           "-c", f'model_reasoning_effort="{os.environ.get("FLEET_CODEX_EFFORT", "high")}"', "-C", run_dir, "-o", last_msg_path]
     if step.model:
         cmd += ["-m", step.model]
     cmd.append(charter.system_prompt(run_dir) + "\n\n# Task\n" + prompt)
@@ -139,6 +180,8 @@ def _codex_cmd(step, charter, prompt, run_dir, last_msg_path):
 
 def _parse_codex(out_path, err_path, code, timed_out, last_msg_path):
     if timed_out:
+        if RETRYABLE_TEXT.search(_tail(err_path, 8000)):
+            return Outcome.RETRYABLE, "timeout while rate limited / unavailable (stderr)", {}
         return Outcome.FATAL, "timeout: wall clock limit hit", {}
     tin = tout = 0
     errors = []
@@ -167,11 +210,18 @@ def _parse_codex(out_path, err_path, code, timed_out, last_msg_path):
     return Outcome.RETRYABLE, reason, info
 
 
-def _run_gate(charter, run_dir):
+def _run_gate(charter, run_dir, input_path=None):
     cmd = [a.replace("{run_dir}", run_dir) for a in shlex.split(charter.gate)]
     gate_out = os.path.join(run_dir, "raw", "gate.out")
+    env = dict(os.environ)
+    if input_path:  # the gate compares against the original input, not whatever sits in in/
+        env["FLEET_GATE_INPUT"] = input_path
     with open(gate_out, "wb") as fh:
-        p = subprocess.run(cmd, cwd=config.PROJECT_ROOT, stdout=fh, stderr=subprocess.STDOUT, timeout=300)
+        try:
+            p = subprocess.run(cmd, cwd=config.PROJECT_ROOT, stdout=fh, stderr=subprocess.STDOUT,
+                               timeout=300, env=env)
+        except subprocess.TimeoutExpired:
+            return False, "gate timed out after 300 s"
     return p.returncode == 0, _tail(gate_out, 1200).strip()
 
 
@@ -216,7 +266,30 @@ def _sha256(path):
 
 
 def run(db, task_id, forced_fail=()):
-    """Execute a task. Returns (exit_code, summary dict). Never raises for agent failures."""
+    """Execute a task. Returns (exit_code, summary dict). Never leaves a task in `running`."""
+    db.update_task(task_id, worker_pid=os.getpid())
+    try:
+        return _run(db, task_id, forced_fail)
+    except BaseException as e:  # noqa: BLE001 - any crash must still close the task row
+        run_dir = (db.get_task(task_id) or {}).get("run_dir") or os.path.join(config.runs_dir(), task_id)
+        os.makedirs(os.path.join(run_dir, "raw"), exist_ok=True)
+        os.makedirs(os.path.join(run_dir, "out"), exist_ok=True)
+        code, summary = _finish(db, task_id, "failed", config.EXIT_FAILED, run_dir, 0, 0, 0, None,
+                                f"wrapper error: {type(e).__name__}: {e}")
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        return code, summary
+
+
+def _reset_out(run_dir, n):
+    """A failed attempt may leave partial files; the next attempt starts from an empty out/."""
+    out = os.path.join(run_dir, "out")
+    if os.listdir(out):
+        shutil.move(out, os.path.join(run_dir, "raw", f"attempt{n}_discarded_out"))
+        os.makedirs(out)
+
+
+def _run(db, task_id, forced_fail):
     task = db.get_task(task_id)
     charter = load_charter(task["charter"])
     run_dir, staged = prepare_run_dir(task_id, task["input_path"], charter)
@@ -228,7 +301,7 @@ def run(db, task_id, forced_fail=()):
 
     steps = config.chain()
     t0 = time.monotonic()
-    fell_back = False
+    fell_back = bool(db.fallbacks(task_id))  # a drained task already fell back once
     tokens_in = tokens_out = 0
     last_reason = ""
 
@@ -247,6 +320,8 @@ def run(db, task_id, forced_fail=()):
         out_p = os.path.join(run_dir, "raw", f"attempt{n}_{step.name}.stdout")
         err_p = os.path.join(run_dir, "raw", f"attempt{n}_{step.name}.stderr")
         forced = step.name in forced_fail
+        if n > 1:
+            _reset_out(run_dir, n - 1)
         started = now()
         if step.kind == "claude":
             cmd, env = _claude_cmd(step, charter, prompt, run_dir, forced)
@@ -269,7 +344,7 @@ def run(db, task_id, forced_fail=()):
         tokens_out += info.get("tokens_out", 0)
         db.update_task(task_id, cli=step.kind, account=step.account)
         db.add_attempt(task_id=task_id, n=n, cli=step.name, account=step.account,
-                       model=info.get("model") or step.model or "default", started_at=started,
+                       model=(FORCED_FAIL_MODEL if forced else (info.get("model") or step.model or "cli-default")), started_at=started,
                        ended_at=now(), exit_code=code, outcome=outcome, reason=reason[:500],
                        tokens_in=info.get("tokens_in"), tokens_out=info.get("tokens_out"),
                        raw_stdout=out_p, raw_stderr=err_p)
@@ -284,7 +359,7 @@ def run(db, task_id, forced_fail=()):
         if input_sha and _sha256(staged) != input_sha:
             return _finish(db, task_id, "failed", config.EXIT_FAILED, run_dir, wall, tokens_in, tokens_out,
                            step, "staged input was modified during the run; outputs not trusted")
-        ok, gate_tail = _run_gate(charter, run_dir)
+        ok, gate_tail = _run_gate(charter, run_dir, task["input_path"])
         if not ok:
             return _finish(db, task_id, "failed", config.EXIT_FAILED, run_dir, wall, tokens_in, tokens_out,
                            step, f"verification gate FAILED: {gate_tail}", info.get("result"))

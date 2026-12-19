@@ -41,13 +41,15 @@ def approval_needed(charter, body_flag, task_text):
 def spawn_worker(task_id):
     log = os.path.join(config.runs_dir(), f"{task_id}.worker.log")
     with open(log, "ab") as fh:
-        subprocess.Popen([sys.executable, "-m", "fleet", "run", "--task-id", task_id],
-                         cwd=config.PROJECT_ROOT, stdout=fh, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen([sys.executable, "-m", "fleet", "run", "--task-id", task_id],
+                             cwd=config.PROJECT_ROOT, stdout=fh, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
+    return p.pid
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "fleet-relay/1"
+    timeout = 15  # seconds per socket read; a slow client cannot pin a thread
     token = None
     db_path = None
     spawn = staticmethod(spawn_worker)
@@ -66,10 +68,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _authed(self):
-        h = self.headers.get("Authorization", "")
-        if not h.startswith("Bearer "):
+        scheme, _, cred = self.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not cred.strip():
             return False
-        return hmac.compare_digest(h[7:].strip().encode(), self.token.encode())
+        return hmac.compare_digest(cred.strip().encode(), self.token.encode())
 
     def _deny(self):
         self._send(401, {"error": "missing or invalid bearer token"}, {"WWW-Authenticate": "Bearer"})
@@ -133,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         except CharterError as e:
             return self._send(422, {"error": str(e)})
         db = DB(self.db_path)
+        db.reap()
         running = len(db.tasks_by_status("running")) + len(db.tasks_by_status("pending"))
         if running >= int(os.environ.get("FLEET_MAX_RUNNING", "2")):
             return self._send(429, {"error": "fleet busy, retry later"}, {"Retry-After": "60"})
@@ -144,7 +147,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(202, {"task_id": tid, "status": "awaiting_approval", "why": reasons,
                                     "next": f"a human runs `fleet approve {tid}` on the fleet Mac"})
         db.create_task(tid, cpath, task, "relay", input_path, None, "pending", "not_required")
-        self.spawn(tid)
+        try:
+            pid = self.spawn(tid)
+            if isinstance(pid, int):
+                db.update_task(tid, worker_pid=pid)
+        except OSError as e:
+            db.update_task(tid, status="failed", exit_code=30, summary=json.dumps({"note": f"spawn failed: {e}"}))
+            return self._send(500, {"task_id": tid, "error": "could not start worker"})
         return self._send(202, {"task_id": tid, "status": "pending"})
 
     do_PUT = do_DELETE = do_PATCH = lambda self: self._send(405, {"error": "method not allowed"})

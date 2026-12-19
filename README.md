@@ -69,27 +69,41 @@ reachable from the internet; it is your call.
 
 Input: `data/yc_companies_5000.csv`, 5,000 real rows from the public YC directory
 (`yc-oss.github.io/api/companies/all.json`, 6,422 rows, first 5,000 kept; `scripts/build_dataset.py`).
+Correctness is judged by `verify/reference_outbound.py`, an independent implementation of the rule
+(586 companies). Every number below is in `~/fleet/state.db` and `verify/out/`.
 
-| Run | CLI that finished | Exit | Wall | Tokens in / out | Bytes to caller | Shortlist vs independent reference |
+| Run (outbound, 5,000 rows) | Finished on | Exit | Wall | Tokens in / out | Bytes to caller | vs reference |
 |---|---|---|---|---|---|---|
-| Before: one monolithic `claude -p` | claude (Opus) | 0 | 65.0 s | 475,863 / 6,952 | 5,534 | 586 / 586 exact |
-| After: `fleet run`, primary | claude-primary (Opus) | 0 | 56.8 s | 475,866 / 6,044 | 2,568 | 586 / 586 exact |
-| Forced primary failure | claude-altmodel (Sonnet) | 10 | 39.3 s | 327,521 / 4,897 | 2,654 | 586 / 586 exact |
-| Both Claude steps forced to fail | codex | 10 | 60.0 s | 79,757 / 1,887 | 1,919 | **820: 234 wrong rows** |
-| Same, after the charter fix | codex | 10 | 65.3 s | 59,774 / 2,564 | 2,031 | 586 / 586 exact |
-| Every step forced to fail | none | 20 | 18.6 s | 0 / 0 | 1,633 | queued, then drained to exit 0 |
+| Before: one monolithic `claude -p` | claude (Opus) | 0 | 65.0 s | 475,863 / 6,952 | 5,534 | 586/586 exact |
+| After: `fleet run`, primary | claude-primary (Opus) | 0 | 56.8 s | 475,866 / 6,044 | 2,568 | 586/586 exact |
+| Forced primary failure | claude-altmodel (Sonnet) | 10 | 39.3 s | 327,521 / 4,897 | 2,654 | 586/586 exact |
+| Forced primary failure, sandboxed (final build) | claude-altmodel (Sonnet) | 10 | 33.7 s | 227,193 / 4,307 | 2,731 | 586/586 exact |
+| Both Claude steps forced to fail | codex | 10 | 60.0 s | 79,757 / 1,887 | 1,919 | 820: 234 wrong ("LA" read as Louisiana) |
+| Same, after the charter fix | codex | 10 | 65.3 s | 59,774 / 2,564 | 2,031 | 586/586 exact |
+| Same, codex without the user's config | codex | 10 | 58.7 s | 79,719 / 2,387 | 1,823 | 611: 25 wrong (bare state codes again) |
+| Same, reasoning effort high | codex | 10 | 79.5 s | 82,167 / 3,449 | 2,219 | 612: 26 wrong ("New Mexico" split, so "Mexico" counted as a US state) |
+| Unforced codex failure (account rejected the pinned model) | none, then queued | 20 | 17.6 s | 0 / 0 | 1,584 | drained later on claude-primary: 586/586 exact |
+
+Other paths: a lead-magnet task with every CLI forced to fail exited 20 and was drained to exit 0.
+A lead-magnet task sent through the relay was parked, approved locally with `fleet approve`, built, and
+passed its gate. A relay task containing "email them" was parked and rejected.
 
 What the numbers say, plainly:
 - The fleet split does **not** cut the tokens the work needs (475,863 vs 475,866). It moves them out
   of the orchestrating session: the caller gets a 2.6 KB summary instead of doing 476K tokens of work
-  in its own context, and the raw JSON it would have received shrinks from 5.5 KB to 2.6 KB.
-- Most of each session's input tokens are cache reads of the system prompt (138 installed skills
-  plus tools, about 50K tokens a turn). Trimming installed skills is the next real saving.
-- A structurally valid result is not a correct result. Codex's first run passed the gate
-  (counts matched, no invented ids) but matched "LA" in "Lagos, LA, Nigeria" as Louisiana and let in
-  234 non-US companies. `verify/reference_outbound.py` caught it. The fix went into the root cause
-  (charter "Matching rules that bite" and the `csv-at-scale` skill); the rerun matched exactly. Every
-  exit-10 summary now carries a `review` line asking for a spot check.
+  in its own context, and the bytes it receives drop from 5,534 to 2,568.
+- Most input tokens are cache reads of the system prompt (many installed skills plus tools, about
+  50K tokens a turn). Trimming installed skills is the next real saving.
+- **Claude runs were right 5 times out of 5. Codex runs were right 1 time out of 4,** and each wrong run
+  passed the structural gate with a different silent location bug. A gate can prove counts and
+  provenance (no invented rows) but not that a model read a business rule correctly. So every exit-10
+  summary carries a `review` line, and the codex step is a last resort before the queue, not a peer.
+
+## Independent checker and what was fixed
+
+A fresh adversarial checker audited the build (`verify/out/checker_report.md`): claims 2, 3 and 4
+were CONFIRMED, claims 1 and 5 PARTIAL, and it reported 13 findings. Each fix is in `verify/out/fixes.md` with the test that
+now covers it (33 tests).
 
 ## Findings from raw sources that changed the spec
 

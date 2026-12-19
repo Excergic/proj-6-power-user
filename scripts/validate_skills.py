@@ -27,6 +27,23 @@ def validate_one(folder):
         meta, body = split(open(path, encoding="utf-8").read())
     except (FrontMatterError, UnicodeDecodeError) as e:
         return None, [f"{path}: {e}"]
+    # Cross-check with a real YAML parser when one is installed: Claude Code parses front matter as
+    # YAML, so text our strict subset accepts but YAML rejects (e.g. an unquoted ": ") must fail.
+    try:
+        import yaml
+    except ImportError:
+        yaml = None
+    if yaml is not None:
+        text = open(path, encoding="utf-8").read().lstrip("\ufeff")
+        block = text.split("\n---", 1)[0][3:] if text.startswith("---") else ""
+        try:
+            ymeta = yaml.safe_load(block) or {}
+            if not isinstance(ymeta, dict):
+                errs.append(f"{path}: YAML front matter is not a mapping")
+            elif ymeta.get("name") != meta.get("name") or ymeta.get("description") != meta.get("description"):
+                errs.append(f"{path}: YAML parser reads name/description differently from the strict parser")
+        except yaml.YAMLError as e:
+            errs.append(f"{path}: YAML parser rejects front matter: {str(e).splitlines()[0]}")
     name, desc = meta.get("name"), meta.get("description")
     if not isinstance(name, str) or not name:
         errs.append(f"{path}: missing 'name'")

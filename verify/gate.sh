@@ -54,7 +54,9 @@ echo "  spec pattern lines: $(grep -rE --exclude='._*' 'sk-|xai-|Bearer [A-Za-z0
 if [ "$hits" = 0 ] && [ "$scan" = 0 ]; then pass 4; else bad 4 "secret pattern matched"; fi
 
 echo; echo "================ 5. independent checker + shareable artifact"
-if [ -f "$ROOT/verify/out/checker_report.md" ]; then sed -n '1,40p' "$ROOT/verify/out/checker_report.md"; else echo "no checker report yet"; fi
+if [ -f "$ROOT/verify/out/checker_report.md" ]; then sed -n '1,25p' "$ROOT/verify/out/checker_report.md"; echo "..."; else echo "no checker report yet"; fi
+[ -f "$ROOT/verify/out/fixes.md" ] && { echo "--- fixes for the checker's findings:"; cat "$ROOT/verify/out/fixes.md"; }
+[ -f "$ROOT/verify/out/artifact_url.txt" ] && echo "shareable proof page: $(cat "$ROOT/verify/out/artifact_url.txt")"
 
 echo; echo "================ test suite"
 (cd "$ROOT" && python3 -W ignore -m unittest discover -s tests 2>&1 | tail -3)

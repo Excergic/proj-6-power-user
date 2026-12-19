@@ -11,6 +11,9 @@ DEST="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 SKILLS="fleet-dispatch lean-returns charter-guard verify-gate secret-hygiene csv-at-scale lead-magnet-build"
 ONLY="$(echo $SKILLS | tr ' ' ',')"
 
+echo "== 0. activate the repo's pre-commit secret hook (hooksPath is per-clone config)"
+git -C "$ROOT" config core.hooksPath .githooks && echo "core.hooksPath=$(git -C "$ROOT" config core.hooksPath)"
+
 echo "== 1. validate source skills"
 python3 "$ROOT/scripts/validate_skills.py" "$SRC" --expect 7 --only "$ONLY"
 

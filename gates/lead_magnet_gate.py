@@ -70,6 +70,11 @@ def main(run_dir):
     check(len(s.forms) >= 1, "has a capture <form>")
     check(all((f or "#") == "#" for f in s.forms), f"form action is '#' or empty ({s.forms})")
     check(not re.search(r"lorem ipsum", html, re.I), "no lorem ipsum filler")
+    # Network loads from inline code and CSS, not only from tags.
+    net = re.findall(r"""\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource\s*\(|"""
+                     r"""@import|url\(\s*['"]?(?:https?:)?//|<(?:object|embed)\b|http-equiv\s*=\s*['"]?refresh|"""
+                     r"""\bimport\s*\(|navigator\.serviceWorker""", html, re.I)
+    check(not net, f"no network calls in inline JS/CSS ({sorted(set(net))[:4]})")
     man_path = os.path.join(run_dir, "out", "manifest.json")
     try:
         man = json.load(open(man_path, encoding="utf-8"))

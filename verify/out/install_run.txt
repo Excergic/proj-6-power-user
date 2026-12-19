@@ -1,0 +1,44 @@
+== 0. activate the repo's pre-commit secret hook (hooksPath is per-clone config)
+core.hooksPath=.githooks
+== 1. validate source skills
+PARSE OK  charter-guard        description=267 chars body=1117 chars
+PARSE OK  csv-at-scale         description=249 chars body=1192 chars
+PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
+PARSE OK  lean-returns         description=237 chars body=1094 chars
+PARSE OK  secret-hygiene       description=245 chars body=938 chars
+PARSE OK  verify-gate          description=247 chars body=971 chars
+{"parsed": 7, "errors": 0}
+== 2. secret scan of source skills
+pass 1 (spec):   grep -rE 'sk-|xai-|Bearer [A-Za-z0-9]' /Volumes/ssd/Projects/proj-6-power-user/skills
+pass 2 (shaped): grep -rE '<key-shaped patterns>' /Volumes/ssd/Projects/proj-6-power-user/skills
+secret scan: 0 matches
+== 3. install into ~/.claude/skills
+installed ~/.claude/skills/fleet-dispatch
+installed ~/.claude/skills/lean-returns
+installed ~/.claude/skills/charter-guard
+installed ~/.claude/skills/verify-gate
+installed ~/.claude/skills/secret-hygiene
+installed ~/.claude/skills/csv-at-scale
+installed ~/.claude/skills/lead-magnet-build
+== 4. validate installed skills
+PARSE OK  charter-guard        description=267 chars body=1117 chars
+PARSE OK  csv-at-scale         description=249 chars body=1192 chars
+PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
+PARSE OK  lean-returns         description=237 chars body=1094 chars
+PARSE OK  secret-hygiene       description=245 chars body=938 chars
+PARSE OK  verify-gate          description=247 chars body=971 chars
+{"parsed": 7, "errors": 0}
+== 5. claude --version
+2.1.353 (Claude Code)
+== 6. skill listing from the CLI's own init event
+LOADED  fleet-dispatch
+LOADED  lean-returns
+LOADED  charter-guard
+LOADED  verify-gate
+LOADED  secret-hygiene
+LOADED  csv-at-scale
+LOADED  lead-magnet-build
+{"cli_skills_total": 138, "ours_loaded": 7, "ours_expected": 7}
+== install OK: 7/7 skills validated and loaded by the CLI

@@ -86,14 +86,16 @@ def cmd_reject(a):
 
 def cmd_drain(a):
     db = _db()
+    reaped = db.reap()
     results = []
     for t in db.tasks_by_status("queued"):
         if db.claim(t["task_id"], ("queued",), "running"):
             code, s = runner.run(db, t["task_id"])
             db.update_task(t["task_id"], stdout_bytes=len(guard.render(s, config.fleet_home())))
             results.append({"task_id": t["task_id"], "exit_code": code, "status": s["status"]})
-    _print({"drained": results})
-    return 0
+    _print({"drained": results, "reaped": reaped})
+    codes = [r["exit_code"] for r in results]
+    return max(codes) if codes else 0
 
 
 def cmd_status(a):
@@ -112,6 +114,7 @@ def cmd_status(a):
 
 def cmd_list(a):
     db = _db()
+    db.reap()
     q = "SELECT task_id, charter, cli, account, status, exit_code, stdout_bytes, wall_ms FROM tasks"
     rows = [dict(r) for r in db.conn.execute(q + " ORDER BY rowid DESC LIMIT ?", (a.limit,))]
     for r in rows:

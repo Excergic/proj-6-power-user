@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     tokens_in    INTEGER,
     tokens_out   INTEGER,
     wall_ms      INTEGER,
-    summary      TEXT
+    summary      TEXT,
+    worker_pid   INTEGER
 );
 CREATE TABLE IF NOT EXISTS attempts (
     task_id     TEXT NOT NULL REFERENCES tasks(task_id),
@@ -71,6 +72,13 @@ class DB:
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA busy_timeout=30000")
         self.conn.executescript(SCHEMA)
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(tasks)")}
+        if "worker_pid" not in cols:  # migrate a state.db created before this column existed
+            try:
+                self.conn.execute("ALTER TABLE tasks ADD COLUMN worker_pid INTEGER")
+            except sqlite3.OperationalError as e:  # another process migrated first
+                if "duplicate column" not in str(e):
+                    raise
 
     @contextmanager
     def tx(self):
@@ -135,6 +143,25 @@ class DB:
     def tasks_by_status(self, status):
         return [dict(r) for r in self.conn.execute(
             "SELECT * FROM tasks WHERE status=? ORDER BY rowid", (status,))]
+
+    def reap(self):
+        """Close `running`/`pending` tasks whose recorded worker process no longer exists."""
+        import os
+        reaped = []
+        for t in self.tasks_by_status("running") + self.tasks_by_status("pending"):
+            pid, dead = t.get("worker_pid"), False
+            if pid:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    dead = True
+                except PermissionError:
+                    dead = False
+            if dead and self.claim(t["task_id"], (t["status"],), "failed"):
+                self.update_task(t["task_id"], exit_code=30, ended_at=now(),
+                                 summary='{"note": "reaped: worker process died before finishing"}')
+                reaped.append(t["task_id"])
+        return reaped
 
     def dump(self, task_id):
         return json.dumps({"task": self.get_task(task_id), "attempts": self.attempts(task_id),

@@ -1,0 +1,25 @@
+{
+ "task_id": "t_20261219T065034_1981e261",
+ "status": "succeeded",
+ "exit_code": 10,
+ "cli": "codex",
+ "fallbacks": [
+  "claude-primary -> claude-secondary: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "claude-secondary -> claude-altmodel: skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)",
+  "claude-altmodel -> codex: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo"
+ ],
+ "note": "gate passed: (0 invented)\nPASS rejections.csv: has a header\nPASS rejections.csv: manifest claims 6, file has 6 rows\nPASS rejections.csv: 6 rows <= 5000 input rows\nPASS rejections.csv: no id column, so it must be an aggregate of <= 50 rows (6)\nPASS at least one output CSV carries the input id column (1)\nGATE PASS",
+ "result_preview": "Processed 5,000 input rows. The shortlist contains 612 companies; the sequential rejection counts are 2,000 inactive, 1,165 outside the target industries, 870 outside the team-size range, 351 without a US location, 2 without a website, and 0 duplicate domains.\n\nCreated [shortlist.csv](~/fleet/runs/t_20261219T065034_1981e261/out/shortlist.csv), [rejections.csv](~/fleet/runs/t_20261219T065034_1981e261/out/rejections.csv), and [manifest.json](~/fleet/runs/t_20261219T065034_1981e261/out/manifest.json). The required verification gate passed.",
+ "result_path": "~/fleet/runs/t_20261219T065034_1981e261/raw/result.txt",
+ "outputs": [
+  "~/fleet/runs/t_20261219T065034_1981e261/out/manifest.json",
+  "~/fleet/runs/t_20261219T065034_1981e261/out/process_yc.py",
+  "~/fleet/runs/t_20261219T065034_1981e261/out/rejections.csv",
+  "~/fleet/runs/t_20261219T065034_1981e261/out/shortlist.csv"
+ ],
+ "tokens_in": 82167,
+ "tokens_out": 3449,
+ "wall_ms": 79466,
+ "cost_usd": null,
+ "review": "completed on fallback codex; it passed the structural gate, but a different model can read a rule differently. Spot check before use."
+}
