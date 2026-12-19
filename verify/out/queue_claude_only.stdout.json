@@ -1,0 +1,19 @@
+{
+ "task_id": "t_20261219T070552_1823d3c2",
+ "status": "queued",
+ "exit_code": 20,
+ "cli": null,
+ "fallbacks": [
+  "claude-primary -> claude-secondary: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "claude-secondary -> claude-altmodel: skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)",
+  "claude-altmodel -> queue: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo"
+ ],
+ "note": "every CLI in the chain failed; queued for `fleet drain`. last: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-forced-failure). It may not exist or you may not have access to it. Run --model to pick a different model.",
+ "result_preview": "",
+ "result_path": "~/fleet/runs/t_20261219T070552_1823d3c2/raw/result.txt",
+ "outputs": [],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "wall_ms": 5167,
+ "cost_usd": null
+}

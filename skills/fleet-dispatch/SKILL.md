@@ -1,6 +1,6 @@
 ---
 name: fleet-dispatch
-description: Route a recurring GTM job to the right Secondmate through the fleet wrapper (claude, then fallback CLIs, then queue). Use when a job fits the outbound research or lead-magnet charter, when the main session should stay lean, or when a CLI is rate limited.
+description: Route a recurring GTM job to the right Secondmate through the fleet wrapper (claude primary, then a second account or alternate model, then queue). Use when a job fits the outbound research or lead-magnet charter, when the main session should stay lean, or when Claude is rate limited.
 ---
 # Fleet dispatch
 

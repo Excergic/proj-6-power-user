@@ -1,0 +1,10 @@
+{
+ "drained": [
+  {
+   "task_id": "t_20261219T070552_1823d3c2",
+   "exit_code": 10,
+   "status": "succeeded"
+  }
+ ],
+ "reaped": []
+}

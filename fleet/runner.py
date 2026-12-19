@@ -1,7 +1,7 @@
 """Run one task through the ordered fallback chain.
 
 claude -p (primary) -> claude -p (second account, if configured) -> claude -p (alternate model)
--> codex exec (if on PATH) -> queue.
+-> queue. Claude Code only, by the owner's choice.
 
 Raw agent output never passes through this process's memory or stdout: each attempt's
 stdout/stderr go straight to files under <run_dir>/raw/, and only a parsed, truncated
@@ -165,51 +165,6 @@ def _parse_claude(out_path, err_path, code, timed_out):
     return Outcome.FATAL, reason, info
 
 
-def _codex_cmd(step, charter, prompt, run_dir, last_msg_path):
-    # Non-interactive: approvals can never be answered, so commands run inside the
-    # workspace-write sandbox (the run folder) and anything needing more access fails.
-    # --ignore-user-config: no MCP servers (the user's config wires a CRM) and no pinned model.
-    cmd = [step.binary, "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
-           "-s", "workspace-write", "-c", 'approval_policy="never"',
-           "-c", f'model_reasoning_effort="{os.environ.get("FLEET_CODEX_EFFORT", "high")}"', "-C", run_dir, "-o", last_msg_path]
-    if step.model:
-        cmd += ["-m", step.model]
-    cmd.append(charter.system_prompt(run_dir) + "\n\n# Task\n" + prompt)
-    return cmd, dict(os.environ)
-
-
-def _parse_codex(out_path, err_path, code, timed_out, last_msg_path):
-    if timed_out:
-        if RETRYABLE_TEXT.search(_tail(err_path, 8000)):
-            return Outcome.RETRYABLE, "timeout while rate limited / unavailable (stderr)", {}
-        return Outcome.FATAL, "timeout: wall clock limit hit", {}
-    tin = tout = 0
-    errors = []
-    with open(out_path, "rb") as fh:
-        for line in fh:
-            try:
-                ev = json.loads(line)
-            except ValueError:
-                continue
-            if ev.get("type") == "turn.completed":
-                u = ev.get("usage") or {}
-                tin += int(u.get("input_tokens") or 0)
-                tout += int(u.get("output_tokens") or 0)
-            elif ev.get("type") in ("error", "turn.failed"):
-                errors.append(json.dumps(ev)[:300])
-    last = ""
-    if os.path.exists(last_msg_path):
-        with open(last_msg_path, encoding="utf-8", errors="replace") as fh:
-            last = fh.read()
-    info = {"tokens_in": tin, "tokens_out": tout, "result": last, "model": "codex"}
-    if code == 0 and last.strip() and not errors:
-        return Outcome.SUCCESS, "ok", info
-    stderr = _tail(err_path, 4000)
-    reason = f"exit={code}; {'; '.join(errors)[:300]} {stderr.strip()[:200]}".strip()
-    # Any codex-level failure means the task did not complete on this CLI; next stop is the queue.
-    return Outcome.RETRYABLE, reason, info
-
-
 def _run_gate(charter, run_dir, input_path=None):
     cmd = [a.replace("{run_dir}", run_dir) for a in shlex.split(charter.gate)]
     gate_out = os.path.join(run_dir, "raw", "gate.out")
@@ -323,21 +278,9 @@ def _run(db, task_id, forced_fail):
         if n > 1:
             _reset_out(run_dir, n - 1)
         started = now()
-        if step.kind == "claude":
-            cmd, env = _claude_cmd(step, charter, prompt, run_dir, forced)
-            code, to, _ = _exec(cmd, run_dir, out_p, err_p, charter.timeout_s, env)
-            outcome, reason, info = _parse_claude(out_p, err_p, code, to)
-        else:
-            last_p = os.path.join(run_dir, "raw", f"attempt{n}_codex_last.txt")
-            cmd, env = _codex_cmd(step, charter, prompt, run_dir, last_p)
-            if forced:
-                i_m = cmd.index("-m") if "-m" in cmd else None
-                if i_m is not None:
-                    cmd[i_m + 1] = FORCED_FAIL_MODEL
-                else:
-                    cmd = cmd[:2] + ["-m", FORCED_FAIL_MODEL] + cmd[2:]
-            code, to, _ = _exec(cmd, run_dir, out_p, err_p, charter.timeout_s, env)
-            outcome, reason, info = _parse_codex(out_p, err_p, code, to, last_p)
+        cmd, env = _claude_cmd(step, charter, prompt, run_dir, forced)
+        code, to, _ = _exec(cmd, run_dir, out_p, err_p, charter.timeout_s, env)
+        outcome, reason, info = _parse_claude(out_p, err_p, code, to)
         if forced:
             reason = f"FORCED FAILURE ({FORCED_FAIL_MODEL}); " + reason
         tokens_in += info.get("tokens_in", 0)

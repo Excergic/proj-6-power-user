@@ -1,5 +1,5 @@
 ================ 1. 7 of 7 SKILL.md present and parse (installed copies)
--rwx------@ 1 user  staff  1704 Dec 19 11:56 ~/.claude/skills/fleet-dispatch/SKILL.md
+-rwx------@ 1 user  staff  1735 Dec 19 12:35 ~/.claude/skills/fleet-dispatch/SKILL.md
 -rwx------@ 1 user  staff  1373 Dec 19 11:56 ~/.claude/skills/lean-returns/SKILL.md
 -rwx------@ 1 user  staff  1427 Dec 19 11:56 ~/.claude/skills/charter-guard/SKILL.md
 -rwx------@ 1 user  staff  1259 Dec 19 11:56 ~/.claude/skills/verify-gate/SKILL.md
@@ -8,7 +8,7 @@
 -rwx------@ 1 user  staff  1386 Dec 19 11:56 ~/.claude/skills/lead-magnet-build/SKILL.md
 PARSE OK  charter-guard        description=267 chars body=1117 chars
 PARSE OK  csv-at-scale         description=249 chars body=1192 chars
-PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  fleet-dispatch       description=285 chars body=1406 chars
 PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
 PARSE OK  lean-returns         description=237 chars body=1094 chars
 PARSE OK  secret-hygiene       description=245 chars body=938 chars
@@ -126,6 +126,6 @@ submits tasks, and anything that writes outward still waits for a human `fleet a
 shareable proof page: https://claude.ai/artifact/EMetgSM7nqDzeyCi8c8sfs
 
 ================ test suite
-Ran 33 tests in 1.645s
+Ran 33 tests in 1.455s
 
 OK

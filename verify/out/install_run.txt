@@ -3,7 +3,7 @@ core.hooksPath=.githooks
 == 1. validate source skills
 PARSE OK  charter-guard        description=267 chars body=1117 chars
 PARSE OK  csv-at-scale         description=249 chars body=1192 chars
-PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  fleet-dispatch       description=285 chars body=1406 chars
 PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
 PARSE OK  lean-returns         description=237 chars body=1094 chars
 PARSE OK  secret-hygiene       description=245 chars body=938 chars
@@ -24,7 +24,7 @@ installed ~/.claude/skills/lead-magnet-build
 == 4. validate installed skills
 PARSE OK  charter-guard        description=267 chars body=1117 chars
 PARSE OK  csv-at-scale         description=249 chars body=1192 chars
-PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  fleet-dispatch       description=285 chars body=1406 chars
 PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
 PARSE OK  lean-returns         description=237 chars body=1094 chars
 PARSE OK  secret-hygiene       description=245 chars body=938 chars

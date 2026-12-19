@@ -1,6 +1,6 @@
 # Project 06: Power-user agent fleet (Claude Code + Grok Bot relay)
 
-One Mac, one Claude Code subscription, Codex CLI as the off-vendor fallback, and Grok Bot as the
+One Mac, one Claude Code subscription (Claude Code only, no Codex), and Grok Bot as the
 remote trigger. Recurring GTM jobs run as chartered **Secondmates** behind one wrapper:
 
 ```
@@ -11,8 +11,7 @@ fleet run --charter charters/<x>.md --task "..." [--input file.csv]
    1. claude -p                (primary account, default model)
    2. claude -p                (second account: skipped until FLEET_SECONDARY_CLAUDE_CONFIG_DIR is set)
    3. claude -p --model sonnet (alternate model, same account)
-   4. codex exec               (model read from codex's own models cache)
-   5. queue                    (fleet drain retries with the same task_id)
+   4. queue                    (fleet drain retries with the same task_id)
    ▼
 charter verification gate (gates/*.py, run from the repo copy) ──► ~/fleet/state.db
 ```
@@ -78,11 +77,7 @@ Correctness is judged by `verify/reference_outbound.py`, an independent implemen
 | After: `fleet run`, primary | claude-primary (Opus) | 0 | 56.8 s | 475,866 / 6,044 | 2,568 | 586/586 exact |
 | Forced primary failure | claude-altmodel (Sonnet) | 10 | 39.3 s | 327,521 / 4,897 | 2,654 | 586/586 exact |
 | Forced primary failure, sandboxed (final build) | claude-altmodel (Sonnet) | 10 | 33.7 s | 227,193 / 4,307 | 2,731 | 586/586 exact |
-| Both Claude steps forced to fail | codex | 10 | 60.0 s | 79,757 / 1,887 | 1,919 | 820: 234 wrong ("LA" read as Louisiana) |
-| Same, after the charter fix | codex | 10 | 65.3 s | 59,774 / 2,564 | 2,031 | 586/586 exact |
-| Same, codex without the user's config | codex | 10 | 58.7 s | 79,719 / 2,387 | 1,823 | 611: 25 wrong (bare state codes again) |
-| Same, reasoning effort high | codex | 10 | 79.5 s | 82,167 / 3,449 | 2,219 | 612: 26 wrong ("New Mexico" split, so "Mexico" counted as a US state) |
-| Unforced codex failure (account rejected the pinned model) | none, then queued | 20 | 17.6 s | 0 / 0 | 1,584 | drained later on claude-primary: 586/586 exact |
+| Both Claude steps forced to fail (Claude-only chain) | none, queued | 20 | 5 s | 0 / 0 | 1,176 | drained on claude-primary: 586/586 exact |
 
 Other paths: a lead-magnet task with every CLI forced to fail exited 20 and was drained to exit 0.
 A lead-magnet task sent through the relay was parked, approved locally with `fleet approve`, built, and
@@ -94,10 +89,11 @@ What the numbers say, plainly:
   in its own context, and the bytes it receives drop from 5,534 to 2,568.
 - Most input tokens are cache reads of the system prompt (many installed skills plus tools, about
   50K tokens a turn). Trimming installed skills is the next real saving.
-- **Claude runs were right 5 times out of 5. Codex runs were right 1 time out of 4,** and each wrong run
-  passed the structural gate with a different silent location bug. A gate can prove counts and
-  provenance (no invented rows) but not that a model read a business rule correctly. So every exit-10
-  summary carries a `review` line, and the codex step is a last resort before the queue, not a peer.
+- **Claude runs matched the reference every time (6 of 6).** Codex was tried as a fourth step during the
+  build and matched only 1 time out of 4 (each wrong run passed the structural gate with a silent
+  location bug), and the owner chose Claude Code only, so Codex is no longer in the chain. A gate proves
+  counts and provenance (no invented rows), not that a model read a rule correctly, so every exit-10
+  summary still carries a `review` line.
 
 ## Proof page
 
@@ -115,10 +111,8 @@ now covers it (33 tests).
   runs the literal pattern over the 7 skills and both charters (0 matches, kept that way on purpose)
   and adds a key-shaped scan (`scripts/secret_scan.sh`) over code too. Over the whole
   `~/.claude/skills` tree the literal pattern hits skills this project does not own.
-- **Codex's configured model is not served to this account.** `~/.codex/config.toml` pins
-  `gpt-6.1-sol`; the ChatGPT account rejects it. The wrapper reads codex's own `models_cache.json`
-  and uses the top listed model (`gpt-6-luna`) unless `FLEET_CODEX_MODEL` is set. Your config file
-  is unchanged.
+- **Codex was removed.** Its configured model (`gpt-6.1-sol` in `~/.codex/config.toml`) is rejected by the
+  signed-in ChatGPT account, and its runs were the least accurate. The chain is Claude Code only.
 - **macOS AppleDouble files (`._*`) on the external SSD show up as commands.** Claude Code lists
   `._handoff`, `._setup-brain` and `._startwork` because `/Volumes/ssd/Projects/.claude/commands/`
   holds `._handoff.md` and friends (resource-fork files the SSD's filesystem creates).
