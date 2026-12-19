@@ -1,0 +1,14 @@
+{
+ "input_rows": 5000,
+ "reference_kept": 586,
+ "runs": [
+  {
+   "shortlist": "~/fleet/runs/t_20261219T063442_316b93b7/out/shortlist.csv",
+   "kept": 586,
+   "agree": 586,
+   "extra_vs_reference": 0,
+   "missing_vs_reference": 0,
+   "match": true
+  }
+ ]
+}

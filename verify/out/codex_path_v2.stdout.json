@@ -1,0 +1,24 @@
+{
+ "task_id": "t_20261219T063442_316b93b7",
+ "status": "succeeded",
+ "exit_code": 10,
+ "cli": "codex",
+ "fallbacks": [
+  "claude-primary -> claude-secondary: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "claude-secondary -> claude-altmodel: skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)",
+  "claude-altmodel -> codex: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo"
+ ],
+ "note": "gate passed: tlist.csv: manifest claims 586, file has 586 rows\nPASS shortlist.csv: 586 rows <= 5000 input rows\nPASS shortlist.csv: all ids exist in input (0 invented)\nPASS rejections.csv: has a header\nPASS rejections.csv: manifest claims 6, file has 6 rows\nPASS rejections.csv: 6 rows <= 5000 input rows\nGATE PASS",
+ "result_preview": "Processed 5,000 input rows. The shortlist contains 586 companies; 4,414 were removed by the ordered rules.\n\n- [shortlist.csv](~/fleet/runs/t_20261219T063442_316b93b7/out/shortlist.csv): 586 rows\n- [rejections.csv](~/fleet/runs/t_20261219T063442_316b93b7/out/rejections.csv): 6 rule counts\n- [manifest.json](~/fleet/runs/t_20261219T063442_316b93b7/out/manifest.json): input and output counts\n\nThe required outbound gate passed.",
+ "result_path": "~/fleet/runs/t_20261219T063442_316b93b7/raw/result.txt",
+ "outputs": [
+  "~/fleet/runs/t_20261219T063442_316b93b7/out/manifest.json",
+  "~/fleet/runs/t_20261219T063442_316b93b7/out/rejections.csv",
+  "~/fleet/runs/t_20261219T063442_316b93b7/out/shortlist.csv"
+ ],
+ "tokens_in": 59774,
+ "tokens_out": 2564,
+ "wall_ms": 65330,
+ "cost_usd": null,
+ "review": "completed on fallback codex; it passed the structural gate, but a different model can read a rule differently. Spot check before use."
+}

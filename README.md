@@ -1,0 +1,111 @@
+# Project 06: Power-user agent fleet (Claude Code + Grok Bot relay)
+
+One Mac, one Claude Code subscription, Codex CLI as the off-vendor fallback, and Grok Bot as the
+remote trigger. Recurring GTM jobs run as chartered **Secondmates** behind one wrapper:
+
+```
+Grok Bot ──POST /task (Bearer FLEET_TOKEN)──► relay (127.0.0.1:8787)
+                                               │  write action? ──► awaiting_approval ──► human: fleet approve <id>
+                                               ▼
+fleet run --charter charters/<x>.md --task "..." [--input file.csv]
+   1. claude -p                (primary account, default model)
+   2. claude -p                (second account: skipped until FLEET_SECONDARY_CLAUDE_CONFIG_DIR is set)
+   3. claude -p --model sonnet (alternate model, same account)
+   4. codex exec               (model read from codex's own models cache)
+   5. queue                    (fleet drain retries with the same task_id)
+   ▼
+charter verification gate (gates/*.py, run from the repo copy) ──► ~/fleet/state.db
+```
+
+Exit codes: `0` success, `10` success after fallback, `20` queued, `30` failed (task error or gate fail).
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `bin/fleet`, `fleet/` | the wrapper (Python 3 standard library only) |
+| `fleet/runner.py` | ordered fallback, real exit code and stderr classification, gate, input pinning |
+| `fleet/guard.py` | lean-returns guard: stdout is asserted under 20,480 bytes; larger output is spilled to disk |
+| `fleet/relay.py` | Grok Bot relay: bearer token (constant-time compare), approval parking, body and path limits |
+| `fleet/db.py` | `~/fleet/state.db`: `tasks`, `attempts`, `fallback_log` (spec columns kept, extras additive) |
+| `charters/outbound.md` | Secondmate 1: Outbound Research and Scraping |
+| `charters/lead-magnet.md` | Secondmate 2: Web and Lead-Magnet Builds (always needs approval from the relay) |
+| `gates/` | each charter's verification gate |
+| `skills/` (7) | the core power-user skills, installed by `./install_skills.sh` |
+| `scripts/secret_scan.sh`, `.githooks/pre-commit` | secret scan and the commit blocker |
+| `verify/gate.sh` | the 5-point proof gate; `verify/out/` holds raw evidence from the real runs |
+
+State and run folders live in `~/fleet` (outside the repo, and outside `/Volumes/ssd/Projects`,
+whose `CLAUDE.md` would otherwise leak into every Secondmate's context).
+
+## The 7 skills
+
+`fleet-dispatch`, `lean-returns`, `charter-guard`, `verify-gate`, `secret-hygiene`,
+`csv-at-scale`, `lead-magnet-build`. `./install_skills.sh` validates front matter (fails loudly,
+copies nothing on error), secret-scans, installs into `~/.claude/skills`, re-validates, prints
+`claude --version`, then reads the CLI's own `system/init` event and checks all 7 names are in its
+`skills` list (it stops the CLI before any API request is sent).
+
+## Use
+
+```bash
+./install_skills.sh
+bin/fleet token init                      # stores FLEET_TOKEN in the macOS keychain
+bin/fleet run --charter charters/outbound.md --task "$(cat verify/task_outbound.txt)" --input data/yc_companies_5000.csv
+bin/fleet run ... --force-fail claude-primary   # prove fallback: the real CLI is sent a model that does not exist
+bin/fleet relay                           # serve Grok Bot on 127.0.0.1:8787
+bin/fleet approve <task_id> | bin/fleet reject <task_id> --reason "..."
+bin/fleet drain | bin/fleet status <task_id> | bin/fleet list
+python3 -m unittest discover -s tests -v
+verify/gate.sh
+```
+
+Grok Bot runs in the cloud and cannot reach `127.0.0.1`. To connect it, expose the relay through a
+tunnel you control (for example `cloudflared tunnel --url http://127.0.0.1:8787`) and give Grok Bot
+the token from `bin/fleet token print`. That step is not done here because it makes the relay
+reachable from the internet; it is your call.
+
+## Results from the real runs (19 Dec 2026, this Mac)
+
+Input: `data/yc_companies_5000.csv`, 5,000 real rows from the public YC directory
+(`yc-oss.github.io/api/companies/all.json`, 6,422 rows, first 5,000 kept; `scripts/build_dataset.py`).
+
+| Run | CLI that finished | Exit | Wall | Tokens in / out | Bytes to caller | Shortlist vs independent reference |
+|---|---|---|---|---|---|---|
+| Before: one monolithic `claude -p` | claude (Opus) | 0 | 65.0 s | 475,863 / 6,952 | 5,534 | 586 / 586 exact |
+| After: `fleet run`, primary | claude-primary (Opus) | 0 | 56.8 s | 475,866 / 6,044 | 2,568 | 586 / 586 exact |
+| Forced primary failure | claude-altmodel (Sonnet) | 10 | 39.3 s | 327,521 / 4,897 | 2,654 | 586 / 586 exact |
+| Both Claude steps forced to fail | codex | 10 | 60.0 s | 79,757 / 1,887 | 1,919 | **820: 234 wrong rows** |
+| Same, after the charter fix | codex | 10 | 65.3 s | 59,774 / 2,564 | 2,031 | 586 / 586 exact |
+| Every step forced to fail | none | 20 | 18.6 s | 0 / 0 | 1,633 | queued, then drained to exit 0 |
+
+What the numbers say, plainly:
+- The fleet split does **not** cut the tokens the work needs (475,863 vs 475,866). It moves them out
+  of the orchestrating session: the caller gets a 2.6 KB summary instead of doing 476K tokens of work
+  in its own context, and the raw JSON it would have received shrinks from 5.5 KB to 2.6 KB.
+- Most of each session's input tokens are cache reads of the system prompt (138 installed skills
+  plus tools, about 50K tokens a turn). Trimming installed skills is the next real saving.
+- A structurally valid result is not a correct result. Codex's first run passed the gate
+  (counts matched, no invented ids) but matched "LA" in "Lagos, LA, Nigeria" as Louisiana and let in
+  234 non-US companies. `verify/reference_outbound.py` caught it. The fix went into the root cause
+  (charter "Matching rules that bite" and the `csv-at-scale` skill); the rerun matched exactly. Every
+  exit-10 summary now carries a `review` line asking for a spot check.
+
+## Findings from raw sources that changed the spec
+
+- **The spec's secret grep matches ordinary words.** `sk-` matches `task-`, `risk-`, `desk-`. The gate
+  runs the literal pattern over the 7 skills and both charters (0 matches, kept that way on purpose)
+  and adds a key-shaped scan (`scripts/secret_scan.sh`) over code too. Over the whole
+  `~/.claude/skills` tree the literal pattern hits skills this project does not own.
+- **Codex's configured model is not served to this account.** `~/.codex/config.toml` pins
+  `gpt-6.1-sol`; the ChatGPT account rejects it. The wrapper reads codex's own `models_cache.json`
+  and uses the top listed model (`gpt-6-luna`) unless `FLEET_CODEX_MODEL` is set. Your config file
+  is unchanged.
+- **macOS AppleDouble files (`._*`) on the external SSD show up as commands.** Claude Code lists
+  `._handoff`, `._setup-brain` and `._startwork` because `/Volumes/ssd/Projects/.claude/commands/`
+  holds `._handoff.md` and friends (resource-fork files the SSD's filesystem creates).
+  The installer, scanner, validator and hook all skip `._*`.
+- **No second Claude account.** Step 2 of the chain is logged as `skipped` in `fallback_log` on every
+  fallback, so the chain is honest about what it tried.
+- **Agents can tamper with their own check.** The gate stays in the repo (the run folder gets a copy
+  for self-checks only), and the staged input is SHA-256 pinned, so editing it fails the run.

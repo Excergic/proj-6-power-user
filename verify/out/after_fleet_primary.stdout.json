@@ -1,0 +1,20 @@
+{
+ "task_id": "t_20261219T063052_360a656e",
+ "status": "succeeded",
+ "exit_code": 0,
+ "cli": "claude-primary",
+ "fallbacks": [],
+ "note": "gate passed: tlist.csv: manifest claims 586, file has 586 rows\nPASS shortlist.csv: 586 rows <= 5000 input rows\nPASS shortlist.csv: all ids exist in input (0 invented)\nPASS rejections.csv: has a header\nPASS rejections.csv: manifest claims 6, file has 6 rows\nPASS rejections.csv: 6 rows <= 5000 input rows\nGATE PASS",
+ "result_preview": "The shortlist is built: 586 of the 5,000 YC companies fit your rule. The verification gate passes (exit 0), and every shortlist id exists in the input.\n\n**Output files** (in `out/`):\n- `shortlist.csv`: 586 rows with the columns you asked for, sorted by score (highest first), then name.\n- `rejections.csv`: 6 rows, one per rule, in rule order.\n- `manifest.json`: `input_rows` 5000, `outputs` {shortlist.csv: 586, rejections.csv: 6}, plus the score breakdown.\n- `build_shortlist.py`: the script that produced them. It uses only the standard library, and you can rerun it from the run folder.\n\n**Rows removed by each rule** (5000 = 586 kept + 4414 removed):\n\n| Rule | Removed |\n|---|---|\n| Status not Active | 2000 |\n| Industry not B2B or Fintech | 1165 |\n| Team size outside 10–200 (or blank) | 870 |\n| No US location | 377 |\n| No website | 2 |\n| Duplicate domain | 0 |\n\n**Score distribution:**\n\n| Score | Companies |\n|---|---|\n| 100 | 14 |\n| 80 | 123 |\n| 60 | 110 |\n| 40 | 177 |\n| 20 | 125 |\n| 0 | 37 |\n\n**Decision for you:** I didn't apply your location rule literally. YC tags companies with a region called \"America / Canada\", which also covers Canada-only companies (Toronto, Vancouver and so on). I ignore that tag, so 21 Canada-only companies are excluded. If you want them in, removing one line in `build_shortlist.py` gives 607 rows. I also don't count \"Latin America\", \"South America\" or \"Central America\" as US.\n\n**How I read the rest of the rule:**\n- **US match:** a location counts as US …[truncated, full text in result_path]",
+ "result_path": "~/fleet/runs/t_20261219T063052_360a656e/raw/result.txt",
+ "outputs": [
+  "~/fleet/runs/t_20261219T063052_360a656e/out/build_shortlist.py",
+  "~/fleet/runs/t_20261219T063052_360a656e/out/manifest.json",
+  "~/fleet/runs/t_20261219T063052_360a656e/out/rejections.csv",
+  "~/fleet/runs/t_20261219T063052_360a656e/out/shortlist.csv"
+ ],
+ "tokens_in": 475866,
+ "tokens_out": 6044,
+ "wall_ms": 56799,
+ "cost_usd": 0.7890632
+}

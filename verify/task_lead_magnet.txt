@@ -1,0 +1,1 @@
+Build a one-page lead magnet called The Outbound Fleet Readiness Checklist for founders of 10 to 200 person B2B startups who run outbound with AI agents. Twelve checklist items in four sections (Data, Routing and fallback, Approvals, Measurement), each item with a one-line why. Include a 0 to 12 self-score that updates as boxes are ticked, and a capture form left unwired.

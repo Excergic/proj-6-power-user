@@ -1,0 +1,18 @@
+{
+ "task_id": "t_20261219T063016_c9e18bb6",
+ "status": "succeeded",
+ "exit_code": 0,
+ "cli": "claude-primary",
+ "fallbacks": [],
+ "note": "gate passed: t meta tag\nPASS no external assets ([])\nPASS nothing over plain http\nPASS has a capture <form>\nPASS form action is '#' or empty (['#'])\nPASS no lorem ipsum filler\nPASS manifest.title set\nPASS manifest.sections is a non-empty list\nPASS every manifest section appears on the page (missing [])\nGATE PASS",
+ "result_preview": "I built the checklist page and its manifest. The verification gate (`python3 gates/lead_magnet_gate.py .`) passes all 13 checks. I didn't open the page in a browser, so the score updating as boxes are ticked hasn't been tried by hand.\n\n**What it is:** a single page, 14,964 bytes. All CSS and JavaScript are inside the file, and it loads nothing from any other site. It works on phones and follows the visitor's light or dark mode setting.\n\n**Sections:**\n- **Data (3):** the ideal customer profile is written down as filters; every email is verified before sending; customer, open-deal and opt-out lists sync automatically.\n- **Routing and fallback (3):** positive replies reach a named person within a set time; each agent has a fallback when a tool fails; one owner can pause every agent at once.\n- **Approvals (3):** a person signs off new sequences and segments; claims, pricing and customer names come from an approved list; daily send caps per agent, mailbox and domain.\n- **Measurement (3):** every message is logged with the agent, prompt version and source list; meetings and pipeline are tracked per agent; deliverability and negative replies are reviewed weekly against alert thresholds.\n- **Your score:** a 0 to 12 counter stays at the top of the screen as the visitor scrolls. It updates on every tick and shows a progress bar and a per-section tally. Scores of 0–5 read \"Not ready\", 6–9 \"Ready with gaps\" and 10–12 \"Ready to scale\". A closing message names the visitor's weakest section…[truncated, full text in result_path]",
+ "result_path": "~/fleet/runs/t_20261219T063016_c9e18bb6/raw/result.txt",
+ "outputs": [
+  "~/fleet/runs/t_20261219T063016_c9e18bb6/out/index.html",
+  "~/fleet/runs/t_20261219T063016_c9e18bb6/out/manifest.json"
+ ],
+ "tokens_in": 268851,
+ "tokens_out": 8250,
+ "wall_ms": 71818,
+ "cost_usd": 0.6055558
+}

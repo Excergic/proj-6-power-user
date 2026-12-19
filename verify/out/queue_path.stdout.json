@@ -1,0 +1,20 @@
+{
+ "task_id": "t_20261219T063203_ee6556ca",
+ "status": "queued",
+ "exit_code": 20,
+ "cli": null,
+ "fallbacks": [
+  "claude-primary -> claude-secondary: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "claude-secondary -> claude-altmodel: skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)",
+  "claude-altmodel -> codex: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "codex -> queue: FORCED FAILURE (fleet-forced-failure); exit=1; {\"type\": \"error\", \"message\": \"The 'fleet-forced-failure' model is not supported when using Codex with a ChatGPT a"
+ ],
+ "note": "every CLI in the chain failed; queued for `fleet drain`. last: FORCED FAILURE (fleet-forced-failure); exit=1; {\"type\": \"error\", \"message\": \"The 'fleet-forced-failure' model is not supported when using Codex with a ChatGPT account.\"}; {\"type\": \"turn.failed\", \"error\": {\"message\": \"The 'fleet-forced-failure' model is not supported when using Codex with a ChatGPT account.\"}} Reading additional input from stdin...\nWARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To r",
+ "result_preview": "",
+ "result_path": "~/fleet/runs/t_20261219T063203_ee6556ca/raw/result.txt",
+ "outputs": [],
+ "tokens_in": 0,
+ "tokens_out": 0,
+ "wall_ms": 18563,
+ "cost_usd": null
+}

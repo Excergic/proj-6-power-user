@@ -1,0 +1,17 @@
+{
+ "mode": "monolithic_before",
+ "dir": "~/fleet/baseline/20261219T062931",
+ "exit_code": 0,
+ "is_error": false,
+ "wall_ms": 65047,
+ "tokens_in": 475863,
+ "tokens_out": 6952,
+ "num_turns": 9,
+ "cost_usd": 0.6198432,
+ "stdout_bytes_to_caller": 5534,
+ "outputs": [
+  "manifest.json",
+  "rejections.csv",
+  "shortlist.csv"
+ ]
+}

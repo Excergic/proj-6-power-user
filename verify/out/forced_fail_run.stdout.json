@@ -1,0 +1,23 @@
+{
+ "task_id": "t_20261219T062931_ec6cd134",
+ "status": "succeeded",
+ "exit_code": 10,
+ "cli": "claude-altmodel",
+ "fallbacks": [
+  "claude-primary -> claude-secondary: FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: There's an issue with the selected model (fleet-fo",
+  "claude-secondary -> claude-altmodel: skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)"
+ ],
+ "note": "gate passed: tlist.csv: manifest claims 586, file has 586 rows\nPASS shortlist.csv: 586 rows <= 5000 input rows\nPASS shortlist.csv: all ids exist in input (0 invented)\nPASS rejections.csv: has a header\nPASS rejections.csv: manifest claims 6, file has 6 rows\nPASS rejections.csv: 6 rows <= 5000 input rows\nGATE PASS",
+ "result_preview": "**Shortlist built: 586 of 5,000 companies kept. It isn't verified by the gate:** I found no `gates/outbound_gate.py` in the run folder. The script's own checks passed: row counts, kept plus rejected equals 5,000, shortlist IDs exist in the input, and no output is larger than the input.\n\nFiles in `out/`:\n- `shortlist.csv`: 586 rows, sorted by score, then name\n- `rejections.csv`: 6 rows\n- `manifest.json`: `input_rows` 5000 and the two CSV row counts\n- `build_shortlist.py`: the script, for reruns\n\n| Rule, in order applied | Rows removed |\n|---|---|\n| Status not Active | 2,000 |\n| Industry not B2B or Fintech | 1,165 |\n| Team size outside 10–200 | 870 |\n| Location not US | 377 |\n| No website | 2 |\n| Duplicate domain | 0 |\n\n| Score | Companies |\n|---|---|\n| 100 | 14 |\n| 80 | 123 |\n| 60 | 110 |\n| 40 | 177 |\n| 20 | 125 |\n| 0 | 37 |\n\n**Check the location rule:** I read \"America\" as meaning the US, so the \"America / Canada\" region tag and Latin, South or Central America don't count on their own. 104 of the 377 location rejections mention \"America\" and might pass a literal reading. If you meant the literal version, the shortlist would grow by up to 104.\n\nNo web pages were fetched. My first inspection command was denied, so I read the input's first rows with the file reader instead.",
+ "result_path": "~/fleet/runs/t_20261219T062931_ec6cd134/raw/result.txt",
+ "outputs": [
+  "~/fleet/runs/t_20261219T062931_ec6cd134/out/build_shortlist.py",
+  "~/fleet/runs/t_20261219T062931_ec6cd134/out/manifest.json",
+  "~/fleet/runs/t_20261219T062931_ec6cd134/out/rejections.csv",
+  "~/fleet/runs/t_20261219T062931_ec6cd134/out/shortlist.csv"
+ ],
+ "tokens_in": 327521,
+ "tokens_out": 4897,
+ "wall_ms": 39254,
+ "cost_usd": 0.35534560000000004
+}

@@ -1,0 +1,14 @@
+{
+ "drained": [
+  {
+   "task_id": "t_20261219T063203_ee6556ca",
+   "exit_code": 0,
+   "status": "succeeded"
+  },
+  {
+   "task_id": "t_20261219T063203_90b03ed7",
+   "exit_code": 0,
+   "status": "succeeded"
+  }
+ ]
+}

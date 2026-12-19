@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# fleet: wrapper entry point. Resolves the repo even when symlinked onto PATH.
+set -euo pipefail
+SRC="${BASH_SOURCE[0]}"
+while [ -L "$SRC" ]; do SRC="$(readlink "$SRC")"; done
+ROOT="$(cd "$(dirname "$SRC")/.." && pwd)"
+exec env PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" python3 -m fleet "$@"

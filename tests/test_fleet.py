@@ -1,0 +1,271 @@
+"""Fleet test suite (stdlib unittest). Run: python3 -m unittest discover -s tests -v
+
+Parser tests use real claude CLI output recorded on this Mac (tests/recorded/). Relay tests are
+live HTTP against a real server on an ephemeral port. Hook and scan tests run the real scripts in
+a throwaway git repo; key-shaped strings are assembled at runtime so none sit in this file.
+"""
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+REC = os.path.join(ROOT, "tests", "recorded")
+
+from fleet import config, guard, runner  # noqa: E402
+from fleet.charter import CharterError, load, resolve  # noqa: E402
+from fleet.db import DB  # noqa: E402
+from fleet.frontmatter import FrontMatterError, split  # noqa: E402
+
+
+def fake_key(prefix):  # built at runtime so this file never contains a key-shaped literal
+    return prefix + "Q7x" + "9" * 12 + "Zt" * 8
+
+
+class FrontMatter(unittest.TestCase):
+    def test_parses_lists_and_scalars(self):
+        meta, body = split("---\nname: a\nn: 3\nok: true\nl: [x, y]\nb:\n  - p\n  - q\n---\nbody\n")
+        self.assertEqual(meta, {"name": "a", "n": 3, "ok": True, "l": ["x", "y"], "b": ["p", "q"]})
+        self.assertEqual(body.strip(), "body")
+
+    def test_broken_front_matter_fails_loudly(self):
+        for bad in ("name: a\n---\n", "---\nname: a\n", "---\nname a\n---\n", "---\na: 1\na: 2\n---\n",
+                    "---\n  - orphan\n---\n"):
+            with self.assertRaises(FrontMatterError, msg=bad):
+                split(bad)
+
+
+class SkillValidator(unittest.TestCase):
+    def run_validator(self, d):
+        return subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "validate_skills.py"), d, "--expect", "7"],
+                              capture_output=True, text=True)
+
+    def test_repo_skills_all_parse(self):
+        p = self.run_validator(os.path.join(ROOT, "skills"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('"parsed": 7', p.stdout)
+
+    def test_broken_skill_fails_install_validation(self):
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copytree(os.path.join(ROOT, "skills"), os.path.join(t, "skills"))
+            f = os.path.join(t, "skills", "verify-gate", "SKILL.md")
+            text = open(f).read().replace("description:", "desc:", 1)
+            open(f, "w").write(text)
+            p = self.run_validator(os.path.join(t, "skills"))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("missing 'description'", p.stderr)
+
+    def test_name_must_match_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            shutil.copytree(os.path.join(ROOT, "skills"), os.path.join(t, "skills"))
+            f = os.path.join(t, "skills", "lean-returns", "SKILL.md")
+            open(f, "w").write(open(f).read().replace("name: lean-returns", "name: Lean_Returns", 1))
+            p = self.run_validator(os.path.join(t, "skills"))
+            self.assertEqual(p.returncode, 1)
+
+
+class Charters(unittest.TestCase):
+    def test_both_charters_load(self):
+        for n in ("outbound.md", "lead-magnet.md"):
+            c = load(resolve(config.charters_dir(), n))
+            self.assertTrue(c.allowed_tools)
+            self.assertIn("{run_dir}", c.gate)
+        self.assertTrue(load(resolve(config.charters_dir(), "lead-magnet.md")).requires_approval)
+
+    def test_traversal_refused(self):
+        for ref in ("../README.md", "/etc/passwd", "charters/../install_skills.sh", "nope.md"):
+            with self.assertRaises(CharterError, msg=ref):
+                resolve(config.charters_dir(), ref)
+
+
+class ClaudeParser(unittest.TestCase):
+    def test_real_404_is_retryable(self):
+        o, reason, _ = runner._parse_claude(os.path.join(REC, "claude_404_unrecognized_model.stdout.json"),
+                                            os.path.join(REC, "claude_404_unrecognized_model.stderr"), 1, False)
+        self.assertEqual(o, runner.Outcome.RETRYABLE)
+        self.assertIn("api_error_status=404", reason)
+
+    def test_real_success(self):
+        o, _, info = runner._parse_claude(os.path.join(REC, "claude_success.stdout.json"),
+                                          os.path.join(REC, "claude_success.stderr"), 0, False)
+        self.assertEqual(o, runner.Outcome.SUCCESS)
+        self.assertEqual(info["result"], "OK")
+        self.assertGreater(info["tokens_in"], 0)
+
+    def test_rate_limit_text_on_stderr_is_retryable(self):
+        with tempfile.TemporaryDirectory() as t:
+            out, err = os.path.join(t, "o"), os.path.join(t, "e")
+            open(out, "w").close()
+            open(err, "w").write("API Error: 429 rate_limit_error: usage limit reached\n")
+            o, _, _ = runner._parse_claude(out, err, 1, False)
+            self.assertEqual(o, runner.Outcome.RETRYABLE)
+
+    def test_timeout_is_fatal(self):
+        o, _, _ = runner._parse_claude("/nonexistent", "/nonexistent", -15, True)
+        self.assertEqual(o, runner.Outcome.FATAL)
+
+
+class StdoutGuard(unittest.TestCase):
+    def test_200kb_payload_is_spilled_and_capped(self):
+        with tempfile.TemporaryDirectory() as t:
+            big = {"task_id": "t", "status": "succeeded", "rows": ["x" * 100] * 2000}
+            data = guard.render(big, t)
+            self.assertLess(len(data), config.STDOUT_CAP)
+            self.assertTrue(os.path.exists(os.path.join(t, "stdout_spill.json")))
+            self.assertGreater(os.path.getsize(os.path.join(t, "stdout_spill.json")), 200_000)
+
+    def test_small_payload_passes_through(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(json.loads(guard.render({"a": 1}, t)), {"a": 1})
+
+
+class Relay(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from fleet.relay import make_server
+        cls.home = tempfile.mkdtemp()
+        os.environ["FLEET_HOME"] = cls.home
+        config.ensure_dirs()
+        cls.token = "t" * 20 + "relay-test-token-0123456789"
+        cls.spawned = []
+        cls.srv = make_server("127.0.0.1", 0, cls.token, config.state_db(), spawn=cls.spawned.append)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        shutil.rmtree(cls.home, ignore_errors=True)
+        os.environ.pop("FLEET_HOME", None)
+
+    def req(self, method, path, body=None, token=None, raw=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Content-Type": "application/json"}
+        if token:
+            h["Authorization"] = f"Bearer {token}"
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        c.request(method, path, body=data, headers=h)
+        r = c.getresponse()
+        out = r.status, json.loads(r.read() or b"{}")
+        c.close()
+        return out
+
+    def test_health_needs_no_token(self):
+        self.assertEqual(self.req("GET", "/health")[0], 200)
+
+    def test_rejects_without_token(self):
+        s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "x", "approval_required": False})
+        self.assertEqual(s, 401)
+
+    def test_rejects_wrong_token(self):
+        s, _ = self.req("POST", "/task", {"charter": "outbound.md", "task": "x", "approval_required": False},
+                        token="wrong" * 10)
+        self.assertEqual(s, 401)
+
+    def test_read_only_task_is_dispatched(self):
+        n = len(self.spawned)
+        s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "dedupe and score the list",
+                                          "approval_required": False}, token=self.token)
+        self.assertEqual(s, 202, b)
+        self.assertEqual(b["status"], "pending")
+        self.assertEqual(self.spawned[n:], [b["task_id"]])
+        s, st = self.req("GET", f"/task/{b['task_id']}", token=self.token)
+        self.assertEqual((s, st["status"]), (200, "pending"))
+        # mark it done so the busy limit does not affect other tests
+        DB(config.state_db()).update_task(b["task_id"], status="succeeded")
+
+    def test_write_charter_parks_for_approval_even_if_body_says_false(self):
+        n = len(self.spawned)
+        s, b = self.req("POST", "/task", {"charter": "lead-magnet.md", "task": "build a checklist page",
+                                          "approval_required": False}, token=self.token)
+        self.assertEqual((s, b["status"]), (202, "awaiting_approval"))
+        self.assertEqual(self.spawned[n:], [])
+
+    def test_write_verb_parks_for_approval(self):
+        s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "find 20 leads and email them",
+                                          "approval_required": False}, token=self.token)
+        self.assertEqual(b["status"], "awaiting_approval")
+        self.assertTrue(any("email" in w for w in b["why"]))
+
+    def test_bad_inputs(self):
+        self.assertEqual(self.req("POST", "/task", raw=b"{nope", token=self.token)[0], 400)
+        self.assertEqual(self.req("POST", "/task", {"charter": "../README.md", "task": "x",
+                                                    "approval_required": False}, token=self.token)[0], 422)
+        self.assertEqual(self.req("POST", "/task", {"charter": "outbound.md", "task": "x"},
+                                  token=self.token)[0], 422)
+        self.assertEqual(self.req("POST", "/task", raw=b"x" * (65 * 1024), token=self.token)[0], 413)
+        self.assertEqual(self.req("POST", "/task", {"charter": "outbound.md", "task": "x", "approval_required": False,
+                                                    "input": "../../etc/passwd"}, token=self.token)[0], 422)
+        self.assertEqual(self.req("GET", "/task/../../x", token=self.token)[0], 404)
+
+
+class SecretScanAndHook(unittest.TestCase):
+    def test_scan_finds_planted_key_and_passes_clean(self):
+        with tempfile.TemporaryDirectory() as t:
+            open(os.path.join(t, "clean.md"), "w").write("token comes from $FLEET_TOKEN\n")
+            scan = os.path.join(ROOT, "scripts", "secret_scan.sh")
+            self.assertEqual(subprocess.run([scan, t], capture_output=True).returncode, 0)
+            open(os.path.join(t, "leak.md"), "w").write("key = " + fake_key("xai-") + "\n")
+            self.assertEqual(subprocess.run([scan, t], capture_output=True).returncode, 1)
+
+    def test_pre_commit_hook_blocks_key(self):
+        with tempfile.TemporaryDirectory() as t:
+            g = lambda *a: subprocess.run(["git", "-C", t, *a], capture_output=True, text=True)  # noqa: E731
+            g("init", "-q")
+            g("config", "user.email", "test@localhost")
+            g("config", "user.name", "test")
+            os.makedirs(os.path.join(t, ".githooks"))
+            shutil.copy(os.path.join(ROOT, ".githooks", "pre-commit"), os.path.join(t, ".githooks"))
+            g("config", "core.hooksPath", ".githooks")
+            os.makedirs(os.path.join(t, "skills", "x"))
+            p = os.path.join(t, "skills", "x", "SKILL.md")
+            open(p, "w").write("auth: Bearer " + fake_key("") + "\n")
+            g("add", "-A")
+            r = g("commit", "-qm", "leak")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("BLOCKED", r.stderr)
+            open(p, "w").write("auth header uses $FLEET_TOKEN\n")
+            g("add", "-A")
+            r = g("commit", "-qm", "clean")
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class Gates(unittest.TestCase):
+    def test_outbound_gate_catches_invented_rows_and_wrong_counts(self):
+        with tempfile.TemporaryDirectory() as run:
+            for s in ("in", "out"):
+                os.makedirs(os.path.join(run, s))
+            src = os.path.join(ROOT, "data", "yc_companies_5000.csv")
+            if not os.path.exists(src):
+                self.skipTest("real dataset not built (scripts/build_dataset.py)")
+            shutil.copy(src, os.path.join(run, "in"))
+            import csv
+            rows = list(csv.DictReader(open(src)))[:10]
+            with open(os.path.join(run, "out", "a.csv"), "w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=["id", "name"])
+                w.writeheader()
+                for r in rows:
+                    w.writerow({"id": r["id"], "name": r["name"]})
+            man = {"input_rows": 5000, "outputs": {"a.csv": 10}}
+            json.dump(man, open(os.path.join(run, "out", "manifest.json"), "w"))
+            gate = [sys.executable, os.path.join(ROOT, "gates", "outbound_gate.py"), run]
+            self.assertEqual(subprocess.run(gate, capture_output=True).returncode, 0)
+            man["outputs"]["a.csv"] = 11  # wrong count
+            json.dump(man, open(os.path.join(run, "out", "manifest.json"), "w"))
+            self.assertEqual(subprocess.run(gate, capture_output=True).returncode, 1)
+            man["outputs"]["a.csv"] = 11
+            with open(os.path.join(run, "out", "a.csv"), "a") as fh:
+                fh.write("999999999,Invented Co\n")  # id not in input
+            p = subprocess.run(gate, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("1 invented", p.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Block any commit whose staged content holds a key-shaped string.
+# Skills and charters also get the spec's literal pattern ('sk-|xai-|Bearer [A-Za-z0-9]').
+set -uo pipefail
+SPEC='sk-|xai-|Bearer [A-Za-z0-9]'
+SHAPED='sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer [A-Za-z0-9._~+/-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+blocked=0
+while IFS= read -r -d '' f; do
+  case "$(basename "$f")" in ._*) continue;; esac
+  content="$(git show ":$f" 2>/dev/null)" || continue
+  if printf '%s' "$content" | grep -qE "$SHAPED"; then
+    echo "pre-commit: key-shaped string in $f:" >&2
+    printf '%s' "$content" | grep -nE "$SHAPED" | sed -E 's/(.{0,12}).*/\1… [redacted]/' >&2
+    blocked=1
+  fi
+  case "$f" in skills/*|charters/*)
+    if printf '%s' "$content" | grep -qE "$SPEC"; then
+      echo "pre-commit: spec pattern matched in $f:" >&2
+      printf '%s' "$content" | grep -nE "$SPEC" >&2
+      blocked=1
+    fi;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+if [ $blocked -ne 0 ]; then echo "pre-commit: commit BLOCKED by secret scan" >&2; exit 1; fi
+exit 0

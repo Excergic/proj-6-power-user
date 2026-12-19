@@ -1,0 +1,18 @@
+$ curl -s -w " HTTP %{http_code}" http://127.0.0.1:8787/health
+{"ok": true}
+ HTTP 200
+$ POST /task with NO token
+{"error": "missing or invalid bearer token"}
+ HTTP 401
+$ POST /task with a WRONG token
+{"error": "missing or invalid bearer token"}
+ HTTP 401
+$ POST /task (valid token) lead-magnet charter, approval_required=false in body
+{"task_id": "t_20261219T063016_c9e18bb6", "status": "awaiting_approval", "why": ["charter requires approval", "write verb in task: 'email'"], "next": "a human runs `fleet approve t_20261219T063016_c9e18bb6` on the fleet Mac"}
+ HTTP 202
+$ POST /task (valid token) outbound charter with a write verb
+{"task_id": "t_20261219T063016_a47f6440", "status": "awaiting_approval", "why": ["write verb in task: 'email'"], "next": "a human runs `fleet approve t_20261219T063016_a47f6440` on the fleet Mac"}
+ HTTP 202
+$ POST /task (valid token) charter path traversal
+{"error": "charter must be a .md file directly inside /Volumes/ssd/Projects/proj-6-power-user/charters: '../../../etc/passwd'"}
+ HTTP 422
