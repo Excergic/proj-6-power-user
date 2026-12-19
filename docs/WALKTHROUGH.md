@@ -119,7 +119,7 @@ pick it up automatically.
 | File | What it checks |
 |---|---|
 | `outbound_gate.py` | The manifest exists and its row counts match the real files. The input row count matches the actual CSV, which is pinned by a SHA-256 so the agent cannot swap it. Every CSV in `out/` is listed. Every output row traces back to a real input id. Small aggregate tables are the only exception. |
-| `lead_magnet_gate.py` | It checks for exactly one HTML file with inline CSS and JS, no network loads (no external scripts, fonts or fetches, even hidden inside inline code), and a form that is not wired to anything. |
+| `lead_magnet_gate.py` | It checks that the HTML page loads nothing from the network (no external scripts, fonts or fetches, even hidden inside inline code), has a capture form, and that the form's action is `#` or empty, so it sends nothing. |
 
 The wrapper runs the gate from the repo copy, not from the run folder, so an agent cannot edit
 its own checker.
