@@ -87,3 +87,18 @@ def load(path: str) -> Charter:
         gate=str(meta["gate"]), requires_approval=meta["requires_approval"],
         max_turns=int(meta.get("max_turns", 30)), timeout_s=int(meta.get("timeout_s", 900)),
         max_stdout_bytes=int(meta.get("max_stdout_bytes", 20480)), body=body, meta=meta)
+
+
+def list_charters(charters_dir: str):
+    """Every loadable charter in charters_dir, as {slug, summary}. Broken ones are left out."""
+    out = []
+    for fn in sorted(os.listdir(charters_dir)):
+        if not fn.endswith(".md") or fn.startswith("."):
+            continue
+        try:
+            c = load(os.path.join(charters_dir, fn))
+        except CharterError:
+            continue
+        gate = "needs the owner's approval" if c.requires_approval else "read-only research"
+        out.append({"slug": fn[:-3], "summary": f"{c.secondmate} ({gate})"})
+    return out

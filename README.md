@@ -28,6 +28,8 @@ Exit codes: `0` success, `10` success after fallback, `20` queued, `30` failed (
 | `fleet/runner.py` | ordered fallback, real exit code and stderr classification, gate, input pinning |
 | `fleet/guard.py` | lean-returns guard: stdout is asserted under 20,480 bytes; larger output is spilled to disk |
 | `fleet/relay.py` | Grok Bot relay: bearer token (constant-time compare), approval parking, body and path limits |
+| `fleet/mcp.py` | The same relay as an MCP server for Grok Bot's custom connector (submit and status tools only) |
+| `scripts/online.sh` | Puts the relay online through an ngrok tunnel, or takes it offline |
 | `fleet/db.py` | `~/fleet/state.db`: `tasks`, `attempts`, `fallback_log` (spec columns kept, extras additive) |
 | `charters/outbound.md` | Secondmate 1: Outbound Research and Scraping |
 | `charters/lead-magnet.md` | Secondmate 2: Web and Lead-Magnet Builds (always needs approval from the relay) |
@@ -61,10 +63,22 @@ python3 -m unittest discover -s tests -v
 verify/gate.sh
 ```
 
-Grok Bot runs in the cloud and cannot reach `127.0.0.1`. To connect it, expose the relay through a
-tunnel you control (for example `cloudflared tunnel --url http://127.0.0.1:8787`) and give Grok Bot
-the token from `bin/fleet token print`. That step is not done here because it makes the relay
-reachable from the internet; it is your call.
+### Connecting Grok Bot
+
+Grok Bot runs in the cloud and cannot reach `127.0.0.1`, so the relay goes online through an ngrok
+HTTPS tunnel. The relay also speaks MCP at `POST /mcp` (Streamable HTTP, JSON responses), so Grok Bot
+can add it as a custom connector with two tools: `fleet_submit_task` and `fleet_task_status`. There
+is deliberately no approve tool: write actions still wait for `bin/fleet approve <id>` on the Mac.
+
+```
+scripts/online.sh up        # relay on 127.0.0.1:8787 + ngrok tunnel; prints the connector URL
+scripts/online.sh status
+scripts/online.sh down
+```
+
+In Grok Bot: add a custom connector, type remote HTTPS, Server URL `<tunnel URL>/mcp`, and an HTTP
+header `Authorization` = `Bearer <token>` (get the token with `bin/fleet token print`, paste it only
+into Grok Bot's secret field). Without the header every call gets 401.
 
 ## Results from the real runs (19 Dec 2026, this Mac)
 

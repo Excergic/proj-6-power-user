@@ -205,6 +205,64 @@ class Relay(unittest.TestCase):
         self.assertEqual(self.req("GET", "/task/../../x", token=self.token)[0], 404)
 
 
+    # --- MCP face of the relay (what Grok Bot's custom connector speaks) ---
+    def rpc(self, method, params=None, msg_id=1, token="__own__"):
+        tok = self.token if token == "__own__" else token
+        msg = {"jsonrpc": "2.0", "method": method}
+        if msg_id is not None:
+            msg["id"] = msg_id
+        if params is not None:
+            msg["params"] = params
+        return self.req("POST", "/mcp", msg, token=tok)
+
+    def test_mcp_needs_token(self):
+        self.assertEqual(self.rpc("tools/list", token=None)[0], 401)
+        self.assertEqual(self.rpc("tools/list", token="wrong" * 10)[0], 401)
+
+    def test_mcp_handshake_and_tools(self):
+        s, b = self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                       "clientInfo": {"name": "t", "version": "0"}})
+        self.assertEqual((s, b["result"]["protocolVersion"]), (200, "2025-06-18"))
+        self.assertIn("tools", b["result"]["capabilities"])
+        self.assertEqual(self.rpc("notifications/initialized", msg_id=None)[0], 202)
+        s, b = self.rpc("tools/list")
+        names = {t["name"] for t in b["result"]["tools"]}
+        self.assertEqual(names, {"fleet_submit_task", "fleet_task_status"})  # no approve tool, by design
+        submit = next(t for t in b["result"]["tools"] if t["name"] == "fleet_submit_task")
+        self.assertEqual(set(submit["inputSchema"]["properties"]["charter"]["enum"]), {"outbound", "lead-magnet"})
+        self.assertEqual(self.req("GET", "/mcp", token=self.token)[0], 405)
+
+    def test_mcp_submit_keeps_approval_rules(self):
+        n = len(self.spawned)
+        s, b = self.rpc("tools/call", {"name": "fleet_submit_task", "arguments": {
+            "charter": "outbound", "task": "find 20 leads and post about them", "approval_required": False}})
+        res = b["result"]
+        self.assertFalse(res["isError"])
+        self.assertEqual(res["structuredContent"]["status"], "awaiting_approval")
+        self.assertEqual(self.spawned[n:], [])
+        s, b = self.rpc("tools/call", {"name": "fleet_task_status",
+                                       "arguments": {"task_id": res["structuredContent"]["task_id"]}})
+        self.assertEqual(b["result"]["structuredContent"]["approval"][:8], "required")
+
+    def test_mcp_submit_read_only_dispatches(self):
+        n = len(self.spawned)
+        s, b = self.rpc("tools/call", {"name": "fleet_submit_task", "arguments": {
+            "charter": "outbound", "task": "dedupe and score the list", "approval_required": False}})
+        tid = b["result"]["structuredContent"]["task_id"]
+        self.assertEqual(self.spawned[n:], [tid])
+        DB(config.state_db()).update_task(tid, status="succeeded")
+
+    def test_mcp_bad_calls(self):
+        self.assertEqual(self.req("POST", "/mcp", raw=b"{nope", token=self.token)[1]["error"]["code"], -32700)
+        self.assertEqual(self.rpc("nope/method")[1]["error"]["code"], -32601)
+        self.assertEqual(self.rpc("tools/call", {"name": "fleet_approve", "arguments": {}})[1]["error"]["code"], -32602)
+        b = self.rpc("tools/call", {"name": "fleet_submit_task", "arguments": {
+            "charter": "../README", "task": "x", "approval_required": False}})[1]
+        self.assertTrue(b["result"]["isError"])
+        b = self.rpc("tools/call", {"name": "fleet_task_status", "arguments": {"task_id": "../../x"}})[1]
+        self.assertTrue(b["result"]["isError"])
+
+
 class SecretScanAndHook(unittest.TestCase):
     def test_scan_finds_planted_key_and_passes_clean(self):
         with tempfile.TemporaryDirectory() as t:
