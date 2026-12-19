@@ -1,0 +1,79 @@
+================ 1. 7 of 7 SKILL.md present and parse (installed copies)
+-rwx------@ 1 user  staff  1704 Dec 19 11:56 ~/.claude/skills/fleet-dispatch/SKILL.md
+-rwx------@ 1 user  staff  1373 Dec 19 11:56 ~/.claude/skills/lean-returns/SKILL.md
+-rwx------@ 1 user  staff  1427 Dec 19 11:56 ~/.claude/skills/charter-guard/SKILL.md
+-rwx------@ 1 user  staff  1259 Dec 19 11:56 ~/.claude/skills/verify-gate/SKILL.md
+-rwx------@ 1 user  staff  1227 Dec 19 11:56 ~/.claude/skills/secret-hygiene/SKILL.md
+-rwx------@ 1 user  staff  1483 Dec 19 12:04 ~/.claude/skills/csv-at-scale/SKILL.md
+-rwx------@ 1 user  staff  1386 Dec 19 11:56 ~/.claude/skills/lead-magnet-build/SKILL.md
+PARSE OK  charter-guard        description=267 chars body=1117 chars
+PARSE OK  csv-at-scale         description=249 chars body=1192 chars
+PARSE OK  fleet-dispatch       description=254 chars body=1406 chars
+PARSE OK  lead-magnet-build    description=262 chars body=1077 chars
+PARSE OK  lean-returns         description=237 chars body=1094 chars
+PARSE OK  secret-hygiene       description=245 chars body=938 chars
+PARSE OK  verify-gate          description=247 chars body=971 chars
+{"parsed": 7, "errors": 0}
+RESULT 1: PASS
+
+================ 2. forced primary failure -> fallback_log row, task completes
+task_id=t_20261219T062931_ec6cd134
+task_id                     cli     account  status     exit_code  stdout_bytes  wall_ms  tokens_in  tokens_out
+--------------------------  ------  -------  ---------  ---------  ------------  -------  ---------  ----------
+t_20261219T062931_ec6cd134  claude  primary  succeeded  10         2654          39254    327521     4897      
+n  cli              model              exit_code  outcome    reason                                                                                                        
+-  ---------------  -----------------  ---------  ---------  --------------------------------------------------------------------------------------------------------------
+1  claude-primary   default            1          retryable  FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: 
+2  claude-altmodel  claude-sonnet-5-5  0          success    ok                                                                                                            
+ts                        from_cli          to_cli            reason                                                                                                        
+------------------------  ----------------  ----------------  --------------------------------------------------------------------------------------------------------------
+2026-12-19T06:29:36.345Z  claude-primary    claude-secondary  FORCED FAILURE (fleet-forced-failure); exit=1 subtype=success api_error_status=404 terminal_reason=api_error: 
+2026-12-19T06:29:36.345Z  claude-secondary  claude-altmodel   skipped: no second Claude account configured (set FLEET_SECONDARY_CLAUDE_CONFIG_DIR)                          
+forced fallback rows=1, succeeded with exit 10=1, real primary CLI exit code=1
+RESULT 2: PASS
+
+================ 3. real 5,000-row CSV task: stdout < 20 KB, raw data on disk
+input rows (csv reader)=5000  stdout bytes (wc -c of captured stdout)=2654  stdout_bytes in db=2654  cap=20480
+raw data on disk:
+total 200
+-rw-r--r--@ 1 user  staff   5393 Dec 19 12:00 build_shortlist.py
+-rw-r--r--@ 1 user  staff     94 Dec 19 12:00 manifest.json
+-rw-r--r--@ 1 user  staff    157 Dec 19 12:00 rejections.csv
+-rw-r--r--@ 1 user  staff  83033 Dec 19 12:00 shortlist.csv
+ 24K	~/fleet/runs/t_20261219T062931_ec6cd134/raw
+gate output:
+PASS out/manifest.json exists
+PASS manifest.input_rows is an integer
+PASS manifest.outputs is a non-empty map
+PASS input_rows 5000 == real input rows 5000
+PASS shortlist.csv: has a header
+PASS shortlist.csv: manifest claims 586, file has 586 rows
+PASS shortlist.csv: 586 rows <= 5000 input rows
+PASS shortlist.csv: all ids exist in input (0 invented)
+PASS rejections.csv: has a header
+PASS rejections.csv: manifest claims 6, file has 6 rows
+PASS rejections.csv: 6 rows <= 5000 input rows
+GATE PASS
+RESULT 3: PASS
+
+================ 4. secret grep (spec pattern, exactly as written)
+$ grep -rE 'sk-|xai-|Bearer [A-Za-z0-9]' <7 installed skills> /Volumes/ssd/Projects/proj-6-power-user/charters
+matches=0
+key-shaped scan over skills, charters AND code:
+pass 1 (spec):   grep -rE 'sk-|xai-|Bearer [A-Za-z0-9]' ~/.claude/skills/fleet-dispatch ~/.claude/skills/lean-returns ~/.claude/skills/charter-guard ~/.claude/skills/verify-gate ~/.claude/skills/secret-hygiene ~/.claude/skills/csv-at-scale ~/.claude/skills/lead-magnet-build /Volumes/ssd/Projects/proj-6-power-user/charters
+pass 2 (shaped): grep -rE '<key-shaped patterns>' ~/.claude/skills/fleet-dispatch ~/.claude/skills/lean-returns ~/.claude/skills/charter-guard ~/.claude/skills/verify-gate ~/.claude/skills/secret-hygiene ~/.claude/skills/csv-at-scale ~/.claude/skills/lead-magnet-build /Volumes/ssd/Projects/proj-6-power-user/charters
+secret scan: 0 matches
+pass 2 (shaped): grep -rE '<key-shaped patterns>' /Volumes/ssd/Projects/proj-6-power-user/fleet /Volumes/ssd/Projects/proj-6-power-user/scripts /Volumes/ssd/Projects/proj-6-power-user/gates /Volumes/ssd/Projects/proj-6-power-user/tests /Volumes/ssd/Projects/proj-6-power-user/verify /Volumes/ssd/Projects/proj-6-power-user/README.md
+secret scan: 0 matches
+whole ~/.claude/skills tree (53+ skills this project does not own), for the record:
+  spec pattern lines: 78 (words such as task-, mask-, desk-, and doc examples like 'Bearer at_test')
+secret scan: 0 matches
+RESULT 4: PASS
+
+================ 5. independent checker + shareable artifact
+no checker report yet
+
+================ test suite
+Ran 23 tests in 1.253s
+
+OK

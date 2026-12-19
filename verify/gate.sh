@@ -44,10 +44,13 @@ echo "\$ grep -rE 'sk-|xai-|Bearer [A-Za-z0-9]' <7 installed skills> $ROOT/chart
 hits=$(grep -rE --exclude='._*' 'sk-|xai-|Bearer [A-Za-z0-9]' $DIRS "$ROOT/charters" | wc -l | tr -d ' ')
 grep -rnE --exclude='._*' 'sk-|xai-|Bearer [A-Za-z0-9]' $DIRS "$ROOT/charters"
 echo "matches=$hits"
-"$ROOT/scripts/secret_scan.sh" $DIRS "$ROOT/charters" "$ROOT/fleet" "$ROOT/scripts" "$ROOT/gates" "$ROOT/README.md" > /tmp/fleet_scan.$$ 2>&1; scan=$?
-cat /tmp/fleet_scan.$$; rm -f /tmp/fleet_scan.$$
-echo "full ~/.claude/skills tree (includes skills this project does not own), spec pattern:"
-echo "matches=$(grep -rE --exclude='._*' 'sk-|xai-|Bearer [A-Za-z0-9]' "$SK" | wc -l | tr -d ' ') (see README: the literal 'sk-' also matches words like 'task-')"
+echo "key-shaped scan over skills, charters AND code:"
+"$ROOT/scripts/secret_scan.sh" $DIRS "$ROOT/charters"; s1=$?
+"$ROOT/scripts/secret_scan.sh" --shaped-only "$ROOT/fleet" "$ROOT/scripts" "$ROOT/gates" "$ROOT/tests" "$ROOT/verify" "$ROOT/README.md"; s2=$?
+scan=$(( s1 + s2 ))
+echo "whole ~/.claude/skills tree (53+ skills this project does not own), for the record:"
+echo "  spec pattern lines: $(grep -rE --exclude='._*' 'sk-|xai-|Bearer [A-Za-z0-9]' "$SK" | wc -l | tr -d ' ') (words such as task-, mask-, desk-, and doc examples like 'Bearer at_test')"
+"$ROOT/scripts/secret_scan.sh" --shaped-only "$SK" | tail -1
 if [ "$hits" = 0 ] && [ "$scan" = 0 ]; then pass 4; else bad 4 "secret pattern matched"; fi
 
 echo; echo "================ 5. independent checker + shareable artifact"
