@@ -1,1 +1,11 @@
-{"title": "Every real fleet run", "description": "One row per task in ~/fleet/state.db plus the monolithic baseline, with the shortlist compared to an independent reference script.", "source": {"kind": "file", "url": "/_blob/dd26f0d9675a294264d5f4fe85b83cf7", "name": "runs.json", "format": "json"}, "updated": {"at": "2026-12-19T06:55:00Z", "by": "Claude, from ~/fleet/state.db and verify/out on the build Mac"}, "fixed": true}
+{
+ "description": "One row per task in ~/fleet/state.db plus the monolithic baseline, with the shortlist compared to an independent reference script. Codex rows are from before Codex was removed.",
+ "fixed": true,
+ "source": {
+  "format": "json",
+  "kind": "file",
+  "name": "runs.json",
+  "url": "/_blob/7d3ebe03512a1c288020deaf69218f52"
+ },
+ "title": "Every real fleet run"
+}

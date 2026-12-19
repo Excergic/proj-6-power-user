@@ -5,3 +5,13 @@ __pycache__/
 .env
 .env.*
 data/*.csv
+
+# local state and raw data never leave the machine
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+state.db
+data/
+runs/
+inbox/

@@ -13,7 +13,7 @@ pass() { echo "RESULT $1: PASS"; }
 bad()  { echo "RESULT $1: FAIL - $2"; fail=1; }
 
 echo "================ 1. 7 of 7 SKILL.md present and parse (installed copies)"
-for s in $OURS; do ls -l "$SK/$s/SKILL.md"; done
+for s in $OURS; do ls -l "$SK/$s/SKILL.md" | awk "{\$3=\"\"; print}"; done
 if python3 "$ROOT/scripts/validate_skills.py" "$SK" --expect 7 --only "$(echo $OURS | tr ' ' ',')"; then pass 1; else bad 1 "validator"; fi
 
 echo; echo "================ 2. forced primary failure -> fallback_log row, task completes"
@@ -34,7 +34,7 @@ in_rows=$(python3 -c 'import csv,sys,glob;f=[p for p in glob.glob(sys.argv[1]+"/
 bytes=$(wc -c < "$RUN_OUT" | tr -d ' ')
 db_bytes=$(sqlite3 "$DB" "SELECT stdout_bytes FROM tasks WHERE task_id='$TID';")
 echo "input rows (csv reader)=$in_rows  stdout bytes (wc -c of captured stdout)=$bytes  stdout_bytes in db=$db_bytes  cap=20480"
-echo "raw data on disk:"; ls -l "$RUN_DIR/out" | grep -v ' \._'; du -sh "$RUN_DIR/raw"
+echo "raw data on disk:"; ls -l "$RUN_DIR/out" | awk "{\$3=\"\"; print}" | grep -v ' \._'; du -sh "$RUN_DIR/raw"
 echo "gate output:"; cat "$RUN_DIR/raw/gate.out"
 if [ "$in_rows" = 5000 ] && [ "$bytes" -lt 20480 ] && grep -q '^GATE PASS' "$RUN_DIR/raw/gate.out"; then pass 3; else bad 3 "rows/bytes/gate"; fi
 
