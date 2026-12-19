@@ -1,6 +1,6 @@
 # Project 06: Power-user agent fleet (Claude Code + Grok Bot relay)
 
-**Results at a glance:** 5 of 5 gate checks pass. A forced primary failure falls back and still finishes. The largest reply on a 5,000-row CSV job was 3,263 bytes (cap 20,480). The secret scan finds 0 matches across the tree and the full git history. See [PROOF.md](PROOF.md).
+**Results at a glance:** 5 of 5 gate checks pass. A forced primary failure falls back and still finishes. The largest reply on a 5,000-row CSV job was 3,263 bytes (cap 20,480). The secret scan finds 0 matches across the tree and the full git history. See [PROOF.md](PROOF.md). New here? Start with the plain-language [walkthrough](docs/WALKTHROUGH.md).
 
 One Mac, one Claude Code subscription (Claude Code only, no Codex), and Grok Bot as the
 remote trigger. Recurring GTM jobs run as chartered **Secondmates** behind one wrapper:
