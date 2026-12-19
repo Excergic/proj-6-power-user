@@ -1,0 +1,1 @@
+{"title": "Checker findings and fixes", "description": "Findings of the independent adversarial checker and how each was fixed.", "source": {"kind": "file", "url": "/_blob/ab8940626aa98064f9bd0d1de67544a0", "name": "fixes.json", "format": "json"}, "updated": {"at": "2026-12-19T06:55:00Z", "by": "Claude, from ~/fleet/state.db and verify/out on the build Mac"}, "fixed": true}

@@ -1,0 +1,1 @@
+{"title": "5-point gate results", "description": "Result of each check from verify/gate.sh on the final build.", "source": {"kind": "file", "url": "/_blob/199af48536988e4226955df3163e6823", "name": "gate.json", "format": "json"}, "updated": {"at": "2026-12-19T06:55:00Z", "by": "Claude, from ~/fleet/state.db and verify/out on the build Mac"}, "fixed": true}

@@ -123,8 +123,9 @@ with fake CLIs (`FLEET_CLAUDE_BIN`/`FLEET_CODEX_BIN` pointed at shell stubs or `
 Still open, on purpose: a sandboxed agent can still reach the network (the outbound charter needs web
 lookups) and could read the relay token from the login keychain through `security`; that token only
 submits tasks, and anything that writes outward still waits for a human `fleet approve`.
+shareable proof page: https://claude.ai/artifact/EMetgSM7nqDzeyCi8c8sfs
 
 ================ test suite
-Ran 33 tests in 1.887s
+Ran 33 tests in 1.645s
 
 OK

@@ -99,6 +99,10 @@ What the numbers say, plainly:
   provenance (no invented rows) but not that a model read a business rule correctly. So every exit-10
   summary carries a `review` line, and the codex step is a last resort before the queue, not a peer.
 
+## Proof page
+
+A shareable page with the gate, every run and every checker finding: https://claude.ai/artifact/EMetgSM7nqDzeyCi8c8sfs (private until you share it). Its source and data files are in `verify/proof_page/`.
+
 ## Independent checker and what was fixed
 
 A fresh adversarial checker audited the build (`verify/out/checker_report.md`): claims 2, 3 and 4

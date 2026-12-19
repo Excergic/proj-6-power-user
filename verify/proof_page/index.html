@@ -1,0 +1,177 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+.pf { display: grid; gap: var(--cds-gap-lg); }
+.pf-sub { color: var(--color-fg-muted); margin: 0; }
+.pf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--cds-gap-md); }
+.pf-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); }
+.pf-card h3 { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.pf-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+.pf-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; }
+.pf h2 { font-size: var(--cds-font-size-heading); margin: 0 0 var(--cds-gap-sm); }
+.pf-wrap { overflow-x: auto; }
+.pf table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.pf th, .pf td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
+.pf th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+.pf td.num, .pf th.num { text-align: right; }
+.pf-ok { color: var(--color-ok); font-weight: var(--cds-font-weight-medium); }
+.pf-bad { color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
+.pf-chart { position: relative; min-height: 320px; }
+.pf-chart text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+.pf-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 8px; font-size: var(--cds-font-size-caption); white-space: nowrap; }
+</style>
+
+<div class="pf">
+  <p class="pf-sub" id="takeaway"><span data-draw="passed" data-source="passed" class="dash-skeleton">—</span> of 5 gate checks pass. The largest reply the wrapper sent back was <span data-draw="maxbytes" data-source="maxbytes" class="dash-skeleton">—</span> bytes, under the 20,480 byte cap. Claude matched the independent reference on <span data-draw="claudeexact" data-source="claudeexact" class="dash-skeleton">—</span> outbound runs, and Codex on <span data-draw="codexexact" data-source="codexexact" class="dash-skeleton">—</span>.</p>
+
+  <div class="pf-tiles" id="tiles">
+    <div class="pf-card" id="tile-checks" data-embeddable>
+      <h3>Gate checks passing</h3>
+      <div class="pf-big"><span data-draw="passed" data-source="passed" class="dash-skeleton">—</span> / 5</div>
+      <p class="pf-note">Each check reads state.db, the real CLI or files on disk</p>
+    </div>
+    <div class="pf-card" id="tile-bytes" data-embeddable>
+      <h3>Largest wrapper reply</h3>
+      <div class="pf-big"><span data-draw="maxbytes" data-source="maxbytes" class="dash-skeleton">—</span> B</div>
+      <p class="pf-note">Cap is 20,480 bytes; raw data stays on disk</p>
+    </div>
+    <div class="pf-card" id="tile-claude" data-embeddable>
+      <h3>Claude runs matching the reference</h3>
+      <div class="pf-big"><span data-draw="claudeexact" data-source="claudeexact" class="dash-skeleton">—</span></div>
+      <p class="pf-note">Same 586 company ids as an independent script</p>
+    </div>
+    <div class="pf-card" id="tile-codex" data-embeddable>
+      <h3>Codex runs matching the reference</h3>
+      <div class="pf-big"><span data-draw="codexexact" data-source="codexexact" class="dash-skeleton">—</span></div>
+      <p class="pf-note">Wrong runs passed the structural gate: silent location bugs</p>
+    </div>
+  </div>
+
+  <section class="pf-card" id="gate" data-embeddable>
+    <h2>The 5-point gate</h2>
+    <div class="pf-wrap">
+      <table data-source="gate" data-row-key="check">
+        <thead><tr><th data-field="check">#</th><th data-field="name">Check</th><th data-field="result">Result</th><th data-field="evidence">Evidence</th></tr></thead>
+        <tbody data-draw="gatebody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pf-card" id="bytes-chart" data-embeddable>
+    <h2>Bytes each run sent back to the caller</h2>
+    <p class="pf-note">The dashed line is the 20 KB cap the wrapper asserts. Monolithic run shown for comparison.</p>
+    <div class="pf-chart" data-draw="byteschart" data-source="runs"></div>
+  </section>
+
+  <section class="pf-card" id="runs" data-embeddable>
+    <h2>Every real run</h2>
+    <p class="pf-note">Outbound runs use 5,000 real YC companies; "wrong rows" counts ids that differ from the reference script.</p>
+    <div class="pf-wrap">
+      <table data-source="runs" data-row-key="task_id">
+        <thead><tr>
+          <th data-field="run">Run</th><th data-field="finished_on">Finished on</th><th data-field="status">Status</th>
+          <th data-field="exit_code" class="num">Exit</th><th data-field="fallback_rows" class="num">Fallback rows</th>
+          <th data-field="wall_s" class="num">Wall (s)</th><th data-field="tokens_in" class="num">Tokens in</th>
+          <th data-field="stdout_bytes" class="num">Bytes out</th><th data-field="shortlist_rows" class="num">Shortlist</th>
+          <th data-field="wrong_rows" class="num">Wrong rows</th>
+        </tr></thead>
+        <tbody data-draw="runsbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pf-card" id="fixes" data-embeddable>
+    <h2>What the independent checker found, and the fix</h2>
+    <div class="pf-wrap">
+      <table data-source="fixes" data-row-key="finding">
+        <thead><tr><th data-field="n">#</th><th data-field="finding">Finding</th><th data-field="fix">Fix</th><th data-field="covered_by">Covered by</th></tr></thead>
+        <tbody data-draw="fixesbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const CAP = 20480;
+const fmt = d3.format(',');
+dash.calc('passed', { inputs: ['gate'], title: 'Gate checks passing', description: 'Count of gate rows whose result is PASS',
+  fn: (gate) => gate.filter((r) => r.result === 'PASS').length });
+dash.calc('maxbytes', { inputs: ['runs'], title: 'Largest wrapper reply', description: 'Largest bytes-out of any fleet run (the monolithic baseline excluded)',
+  fn: (runs) => d3.max(runs.filter((r) => r.task_id !== 'baseline' && r.stdout_bytes != null), (r) => +r.stdout_bytes) });
+const exact = (runs, cli) => {
+  const o = runs.filter((r) => r.task_id !== 'baseline' && r.charter === 'outbound' && r.finished_on === cli && r.shortlist_rows != null);
+  return `${o.filter((r) => r.matches_reference === 'yes').length} of ${o.length}`;
+};
+dash.calc('claudeexact', { inputs: ['runs'], title: 'Claude runs matching the reference', description: 'Outbound runs finished on claude whose shortlist equals the reference',
+  fn: (runs) => exact(runs, 'claude') });
+dash.calc('codexexact', { inputs: ['runs'], title: 'Codex runs matching the reference', description: 'Outbound runs finished on codex whose shortlist equals the reference',
+  fn: (runs) => exact(runs, 'codex') });
+
+for (const [name, id, f] of [['passed', 'passed', String], ['maxbytes', 'maxbytes', fmt], ['claudeexact', 'claudeexact', String], ['codexexact', 'codexexact', String]]) {
+  dash.draw(name, (el) => {
+    const d = dash.data(id);
+    if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+    el.textContent = d.status === 'ok' && d.data != null ? f(d.data) : '—';
+  });
+}
+
+function fillTable(el, id, cols, keyOf) {
+  const d = dash.data(id);
+  el.replaceChildren();
+  if (d.status !== 'ok') {
+    const tr = el.insertRow(); const td = tr.insertCell(); td.colSpan = cols.length;
+    td.textContent = d.status === 'error' ? 'This table could not load.' : '—';
+    return;
+  }
+  for (const r of d.data) {
+    const tr = el.insertRow();
+    tr.dataset.key = encodeURIComponent(String(keyOf(r)));
+    for (const c of cols) {
+      const td = tr.insertCell();
+      const v = r[c.f];
+      td.textContent = v == null || v === '' ? '—' : (c.num ? fmt(+v) : String(v));
+      if (c.num) td.className = 'num';
+      if (c.cls) { const k = c.cls(r); if (k) td.classList.add(k); }
+    }
+  }
+}
+dash.draw('gatebody', (el) => fillTable(el, 'gate',
+  [{ f: 'check' }, { f: 'name' }, { f: 'result', cls: (r) => r.result === 'PASS' ? 'pf-ok' : 'pf-bad' }, { f: 'evidence' }], (r) => r.check));
+dash.draw('runsbody', (el) => fillTable(el, 'runs',
+  [{ f: 'run' }, { f: 'finished_on' }, { f: 'status' }, { f: 'exit_code' }, { f: 'fallback_rows', num: true }, { f: 'wall_s' },
+   { f: 'tokens_in', num: true }, { f: 'stdout_bytes', num: true }, { f: 'shortlist_rows', num: true },
+   { f: 'wrong_rows', num: true, cls: (r) => r.wrong_rows > 0 ? 'pf-bad' : '' }], (r) => r.task_id));
+dash.draw('fixesbody', (el) => fillTable(el, 'fixes', [{ f: 'n' }, { f: 'finding' }, { f: 'fix' }, { f: 'covered_by' }], (r) => r.finding));
+
+dash.draw('byteschart', (el) => {
+  const d = dash.data('runs');
+  el.replaceChildren();
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'This chart could not load.' : '—'; return; }
+  const rows = d.data.filter((r) => r.stdout_bytes != null);
+  const W = el.clientWidth || 600, rowH = 22, m = { t: 8, r: 16, b: 28, l: 10 };
+  const svg = d3.select(el).append('svg').attr('width', W).attr('role', 'img')
+    .attr('aria-label', 'Horizontal bars of bytes returned per run, all far below the 20,480 byte cap');
+  const labels = svg.append('g');
+  labels.selectAll('text').data(rows).join('text').text((r) => r.run);
+  let lw = 0; labels.selectAll('text').each(function () { lw = Math.max(lw, this.getComputedTextLength()); });
+  m.l = Math.min(lw + 12, W * 0.5);
+  const H = m.t + m.b + rows.length * rowH;
+  svg.attr('height', H);
+  const x = d3.scaleLinear().domain([0, CAP * 1.05]).range([m.l, W - m.r]);
+  const y = d3.scaleBand().domain(rows.map((r) => r.task_id)).range([m.t, H - m.b]).padding(0.25);
+  labels.selectAll('text').attr('x', m.l - 8).attr('y', (r) => y(r.task_id) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end');
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l) / 90))).tickFormat(d3.format('~s')))
+    .call((g) => g.select('.domain').style('stroke', 'var(--cds-chart-axis)')).call((g) => g.selectAll('line').style('stroke', 'var(--cds-chart-axis)'));
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', x(0)).attr('y', (r) => y(r.task_id)).attr('height', y.bandwidth()).attr('width', (r) => x(+r.stdout_bytes) - x(0))
+    .style('fill', (r) => r.task_id === 'baseline' ? 'var(--cds-chart-muted)' : dash.colors[0]);
+  svg.append('line').attr('x1', x(CAP)).attr('x2', x(CAP)).attr('y1', m.t).attr('y2', H - m.b)
+    .style('stroke', 'var(--cds-chart-status-critical)').style('stroke-dasharray', '4 3');
+  const tip = d3.select(el).append('div').attr('class', 'pf-tip').style('display', 'none');
+  svg.selectAll('rect').on('mousemove', (ev, r) => {
+    const [px, py] = d3.pointer(ev, el);
+    tip.style('display', null).style('left', Math.min(px + 12, W - 180) + 'px').style('top', (py + 12) + 'px')
+      .text(`${r.run}: ${fmt(+r.stdout_bytes)} bytes, exit ${r.exit_code}`);
+  }).on('mouseleave', () => tip.style('display', 'none'));
+});
+</script>
