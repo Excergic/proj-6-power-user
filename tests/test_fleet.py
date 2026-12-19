@@ -132,6 +132,9 @@ class Relay(unittest.TestCase):
         cls.home = tempfile.mkdtemp()
         os.environ["FLEET_HOME"] = cls.home
         config.ensure_dirs()
+        os.makedirs(os.path.join(cls.home, "inbox"), exist_ok=True)
+        with open(os.path.join(cls.home, "inbox", "leads.csv"), "w") as fh:
+            fh.write("id,name\n1,Acme\n")
         cls.token = "t" * 20 + "relay-test-token-0123456789"
         cls.spawned = []
         cls.srv = make_server("127.0.0.1", 0, cls.token, config.state_db(), spawn=cls.spawned.append)
@@ -171,7 +174,7 @@ class Relay(unittest.TestCase):
     def test_read_only_task_is_dispatched(self):
         n = len(self.spawned)
         s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "dedupe and score the list",
-                                          "approval_required": False}, token=self.token)
+                                          "approval_required": False, "input": "leads.csv"}, token=self.token)
         self.assertEqual(s, 202, b)
         self.assertEqual(b["status"], "pending")
         self.assertEqual(self.spawned[n:], [b["task_id"]])
@@ -189,7 +192,7 @@ class Relay(unittest.TestCase):
 
     def test_write_verb_parks_for_approval(self):
         s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "find 20 leads and email them",
-                                          "approval_required": False}, token=self.token)
+                                          "approval_required": False, "input": "leads.csv"}, token=self.token)
         self.assertEqual(b["status"], "awaiting_approval")
         self.assertTrue(any("email" in w for w in b["why"]))
 
@@ -235,7 +238,8 @@ class Relay(unittest.TestCase):
     def test_mcp_submit_keeps_approval_rules(self):
         n = len(self.spawned)
         s, b = self.rpc("tools/call", {"name": "fleet_submit_task", "arguments": {
-            "charter": "outbound", "task": "find 20 leads and post about them", "approval_required": False}})
+            "charter": "outbound", "task": "find 20 leads and post about them", "approval_required": False,
+            "input": "leads.csv"}})
         res = b["result"]
         self.assertFalse(res["isError"])
         self.assertEqual(res["structuredContent"]["status"], "awaiting_approval")
@@ -247,10 +251,21 @@ class Relay(unittest.TestCase):
     def test_mcp_submit_read_only_dispatches(self):
         n = len(self.spawned)
         s, b = self.rpc("tools/call", {"name": "fleet_submit_task", "arguments": {
-            "charter": "outbound", "task": "dedupe and score the list", "approval_required": False}})
+            "charter": "outbound", "task": "dedupe and score the list", "approval_required": False,
+            "input": "leads.csv"}})
         tid = b["result"]["structuredContent"]["task_id"]
         self.assertEqual(self.spawned[n:], [tid])
         DB(config.state_db()).update_task(tid, status="succeeded")
+
+    def test_outbound_without_input_fails_fast_and_lists_inbox(self):
+        n = len(self.spawned)
+        s, b = self.req("POST", "/task", {"charter": "outbound.md", "task": "list 5 fintech companies",
+                                          "approval_required": False}, token=self.token)
+        self.assertEqual((s, b["inbox"]), (422, ["leads.csv"]))
+        self.assertEqual(self.spawned[n:], [])  # no agent run spent on a task with no data
+        b = self.rpc("tools/list")[1]
+        submit = next(t for t in b["result"]["tools"] if t["name"] == "fleet_submit_task")
+        self.assertIn("leads.csv", submit["inputSchema"]["properties"]["input"]["description"])
 
     def test_mcp_bad_calls(self):
         self.assertEqual(self.req("POST", "/mcp", raw=b"{nope", token=self.token)[1]["error"]["code"], -32700)

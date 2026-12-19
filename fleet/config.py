@@ -56,3 +56,12 @@ def chain():
 def ensure_dirs():
     os.makedirs(runs_dir(), exist_ok=True)
     os.chmod(fleet_home(), 0o700)
+
+
+def inbox_files():
+    inbox = os.path.join(fleet_home(), "inbox")
+    try:
+        return sorted(f for f in os.listdir(inbox)
+                      if not f.startswith(".") and os.path.isfile(os.path.join(inbox, f)))
+    except OSError:
+        return []

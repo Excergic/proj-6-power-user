@@ -2,6 +2,7 @@
 name: outbound
 secondmate: Outbound Research and Scraping
 requires_approval: false
+requires_input: true
 max_turns: 40
 timeout_s: 1200
 max_stdout_bytes: 20480

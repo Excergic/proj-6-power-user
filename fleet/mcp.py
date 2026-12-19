@@ -44,7 +44,9 @@ def tools():
                                           "description": "true to park the job for the owner's approval "
                                                          "even if it looks read-only"},
                     "input": {"type": "string",
-                              "description": "Optional file name already in ~/fleet/inbox on the Mac"},
+                              "description": "File name in ~/fleet/inbox on the Mac (required by "
+                                             "charters that need data). Files there now: "
+                                             + (", ".join(config.inbox_files()) or "none")},
                 },
                 "required": ["charter", "task", "approval_required"],
                 "additionalProperties": False,

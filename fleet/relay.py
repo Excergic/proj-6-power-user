@@ -166,6 +166,10 @@ class Handler(BaseHTTPRequestHandler):
             charter = load(cpath)
         except CharterError as e:
             return 422, {"error": str(e)}
+        if charter.meta.get("requires_input") is True and input_path is None:
+            # fail fast and say what is there, instead of spending a whole agent run to find nothing
+            return 422, {"error": f"charter {charter.name!r} needs an input file: set input to one of "
+                                  f"the files in ~/fleet/inbox", "inbox": config.inbox_files()}
         db = DB(self.db_path)
         db.reap()
         running = len(db.tasks_by_status("running")) + len(db.tasks_by_status("pending"))
